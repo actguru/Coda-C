@@ -131,6 +131,23 @@ static void test_alocO_void_object(void) {
 	freeO(o);
 	}
 
+// alocO sizes are stored in 24 bits: the largest legal size works, anything larger must abort
+// instead of silently wrapping (20,000,000 used to report 3,222,784).
+static void aloc_too_big(void)  { alocO(0x1000000); }
+static void aloc_wrapping(void) { alocO(20000000); }
+static void aloc_negative(void) { alocO(-1); }
+static void newOC_count_overflows_int(void) { newOC(Counted,0x7FFFFFFF); }
+static void test_alocO_size_limits(void) {
+	Obj o=alocO(0xFFFFFF);
+	CHECK_EQ(sizeO(o),0xFFFFFF);
+	((char *)o)[0xFFFFFE]=1;                      // last byte is writable (ASan checks the bounds)
+	freeO(o);
+	CHECK(dies_with_signal(aloc_too_big)==SIGABRT);
+	CHECK(dies_with_signal(aloc_wrapping)==SIGABRT);
+	CHECK(dies_with_signal(aloc_negative)==SIGABRT);
+	CHECK(dies_with_signal(newOC_count_overflows_int)==SIGABRT);
+	}
+
 static void test_newOC_counts(void) {
 	Counted c=newOC(Counted,7);
 	CHECK_EQ(Root_count(c),7);
@@ -869,6 +886,7 @@ int main(int argc,char **argv) {
 	// misc types and classes
 	RUN(test_keyword); RUN(test_pointer); RUN(test_virtual_dispatch_and_super); RUN(test_isa_and_class_queries);
 	RUN(test_responds); RUN(test_class_registry); RUN(test_root_info); RUN(test_allocC);
+	RUN(test_alocO_size_limits);
 	RUN(test_msg_hook); RUN(test_die_aborts_and_quit_exits); RUN(test_assert_is_always_on);
 
 	if (run_known) {
