@@ -18,6 +18,10 @@ You should have received a copy of the GNU Affero General Public License
 along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 
 */
+	#define QWebsite "www.coda-c.com"
+	#define QCopyYears	"2026"
+	#define QVersion	"3.7"
+
 	#define _GNU_SOURCE 1
 
 	#include "./coda-c.h"
@@ -813,13 +817,13 @@ int main(int argc,char **argv) {
 
 	for(int j=1;j<argc;++j)	{
 		Char arg=argv[j];
-		if (cs_exactCap("-h",arg)) { aboutCoda(); return(0); }
+		if (cs_prefix("-h",arg)) { aboutCoda(); return(0); }
 		ei (cs_exact("-f",arg))  force=1;
 		ei (cs_exact("-n",arg))  newheader=1;
 		ei (cs_exact("-v",arg))  verbose=1;
 		ei (cs_exact("-q",arg))  quiet=1;
 		ei (cs_exact("-l",arg)) { header_lines(); return(0); }
-		else Quit_("coda: unknown argument(%s), use: coda -help",arg);
+		else Quit_("coda-h: unknown argument(%s), use: option -help",arg);
 		}
 
 	if (!quiet) Msg_("Coda-C Header Generator # -h for help");
@@ -854,7 +858,7 @@ int main(int argc,char **argv) {
 
 void aboutCoda() {
 	printf("\r\n");
-	printf("codah: Coda-C Header Generator  Version 6.1  www.coda-c.com\n");
+	printf("codah: Coda-C Header Generator  Version " QVersion "  www.coda-c.com\n");
 	printf("format: codah [options]  (The default is to generate headers)\n");
 	printf("        -h  options for coda-c\n");
 	printf("        -f  force header generation without a \"coda.h\" file\n");

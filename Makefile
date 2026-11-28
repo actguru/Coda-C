@@ -1,29 +1,35 @@
 # Apple, Linux, Windows (has install issues) # 08/15/2026
 
-VERSION = 3.6
+.PHONY: default all clean install uninstall test check
+
+VERSION = 3.7
 MAJOR   = 3
 COMPAT  = 3.3
-
 MACMIN  = 10.8
 
 UNAME := $(shell uname)
-CC    = gcc
 ARCMD = ar q
 OSCF  =
 LIBSUF= so.$(VERSION)
 LDL   =
 
+# Compiler: respect CC from the environment or command line; otherwise gcc (clang on Apple).
+ifeq ($(origin CC),default)
+  ifeq ($(UNAME), Darwin)
+    CC = clang
+  else
+    CC = gcc
+  endif
+endif
+
 ifeq ($(UNAME), Darwin)
-$(info Make for APPLE, uname = $(UNAME))
-CC = clang
-ARCMD = libtool -static -o
 OSCF = -mmacosx-version-min=$(MACMIN)
 LIBSUF= $(MAJOR).dylib
+ARCMD = libtool -static -o
 ifeq ($(PREFIX),)
 PREFIX := /usr/local
 endif
 else ifeq ($(UNAME), Linux)
-$(info Make for LINUX, uname = $(UNAME))
 LDL = -ldl
 endif
 
@@ -31,7 +37,15 @@ ifeq ($(PREFIX),)
 PREFIX := /usr
 endif
 
-$(info Library: libcoda-c   Verson $(VERSION), Major $(MAJOR), Compatible $(COMPAT), PREFIX $(PREFIX))
+# lib or lib64 -- linux
+ifeq ($(LIB),)
+LIB := lib
+endif
+
+# Only announce the configuration when building, not for clean/install/test.
+ifneq ($(filter default all,$(or $(MAKECMDGOALS),default)),)
+$(info Library: libcoda-c   Version $(VERSION), Major $(MAJOR), Compatible $(COMPAT), PREFIX $(PREFIX), CC $(CC))
+endif
 
 default: all
 
@@ -39,50 +53,63 @@ CFILES = coda-c.c
 
 OFILES = $(CFILES:.c=.o)
 
-CFLAGS = $(OSCF) -fPIC -std=gnu17 -g0 -O1 -Wall -Wfatal-errors -Wextra
+# CFLAGS, CPPFLAGS and LDFLAGS can be overridden or extended from the command line or
+# environment (e.g. make CFLAGS="-O2 -g"); the flags the build needs are always added.
+CFLAGS ?= -g0 -O1 -Wall -Wextra -Wfatal-errors
+override CFLAGS += $(OSCF) -fPIC -std=gnu17
 
 THELIB = libcoda-c
 
 ARCHIVE = $(THELIB).$(LIBSUF)
 
+HEADER = coda-c.h
+
+# Rebuild objects when the header changes.
+$(OFILES): $(HEADER)
+
+%.o: %.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+# The library uses libm (llround), so link it in; programs then need only -lcoda-c.
 $(ARCHIVE): $(OFILES)
 ifeq ($(UNAME), Darwin)
-	clang -dynamiclib -compatibility_version $(COMPAT) -current_version $(VERSION) \
-	-install_name $(DESTDIR)$(PREFIX)/lib/$(ARCHIVE) -headerpad_max_install_names \
-	-o $(ARCHIVE) $(OSCF) $(OFILES) 
+	$(CC) -dynamiclib -compatibility_version $(COMPAT) -current_version $(VERSION) \
+	-install_name $(DESTDIR)$(PREFIX)/$(LIB)/$(ARCHIVE) -headerpad_max_install_names \
+	-o $(ARCHIVE) $(OSCF) $(LDFLAGS) $(OFILES) -lm
 	ln -s -f $(ARCHIVE) $(THELIB).dylib
 else
-	$(CC) -shared -o $(ARCHIVE) -Wl,-soname,$(THELIB).so.$(MAJOR) $(OFILES) 
+	$(CC) -shared -o $(ARCHIVE) -Wl,-soname,$(THELIB).so.$(MAJOR) $(LDFLAGS) $(OFILES) -lm
 	ln -s -f $(ARCHIVE) $(THELIB).so
 	ln -s -f $(ARCHIVE) $(THELIB).so.$(MAJOR)
 endif
 
 UTIL = coda-h
 
-$(UTIL): $(ARCHIVE)
-	$(CC) $(CFLAGS) coda-h.c -o $(UTIL) -L. $(ARCHIVE) -lm $(LDL)
+# Link through the unversioned name so the binary records the soname, not the full
+# version; the rpath lets ./coda-h run from the build folder before installing.
+$(UTIL): coda-h.c $(HEADER) $(ARCHIVE)
+ifeq ($(UNAME), Darwin)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) coda-h.c -o $(UTIL) -L. -lcoda-c -lm -Wl,-rpath,@executable_path
+else
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) coda-h.c -o $(UTIL) -L. -lcoda-c -lm $(LDL) -Wl,-rpath,'$$ORIGIN'
+endif
 
 MANFILE = coda-h.1coda-c
 
 all: $(ARCHIVE) $(UTIL)
 
+# Run the regression suite (AddressSanitizer + UBSan); see test/Makefile.
+test check:
+	$(MAKE) -C test check
+
 clean:
-	rm -f $(OFILES) $(ARCHIVE) $(THELIB).dylib coda-h.o
+	rm -f $(OFILES) $(ARCHIVE) $(THELIB).dylib
 	rm -f $(THELIB).so $(THELIB).so.$(MAJOR)
 	rm -f $(UTIL) $(UTIL).o $(UTIL).exe
-
-.PHONY:  all clean install
-
-HEADER = coda-c.h
 
 INSTALL ?= cp -a
 
 MKDIR   ?= mkdir -p
-
-# lib or lib64 -- linux
-ifeq ($(LIB),)
-LIB := lib
-endif
 
 install: $(ARCHIVE) $(HEADER) $(UTIL) $(MANFILE)
 	$(MKDIR)              $(DESTDIR)$(PREFIX)/$(LIB)/
@@ -98,6 +125,14 @@ ifeq ($(UNAME), Darwin)
 else
 	$(INSTALL) $(THELIB).so          $(DESTDIR)$(PREFIX)/$(LIB)/
 	$(INSTALL) $(THELIB).so.$(MAJOR) $(DESTDIR)$(PREFIX)/$(LIB)/
-	# sudo ldconfig
+	@if [ -z "$(DESTDIR)" ]; then echo "Run 'sudo ldconfig' to refresh the linker cache."; fi
 endif
+
+uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/$(LIB)/$(ARCHIVE)
+	rm -f $(DESTDIR)$(PREFIX)/$(LIB)/$(THELIB).dylib
+	rm -f $(DESTDIR)$(PREFIX)/$(LIB)/$(THELIB).so $(DESTDIR)$(PREFIX)/$(LIB)/$(THELIB).so.$(MAJOR)
+	rm -f $(DESTDIR)$(PREFIX)/include/$(HEADER)
+	rm -f $(DESTDIR)$(PREFIX)/bin/$(UTIL)
+	rm -f $(DESTDIR)$(PREFIX)/share/man/man1/$(MANFILE)
 

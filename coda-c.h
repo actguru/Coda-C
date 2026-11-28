@@ -1,5 +1,5 @@
 #pragma once
-/* www.coda-c.com  coda-c.h / Version 3.6
+/* www.coda-c.com  coda-c.h / Version 3.7
 
 Copyright (C) 2026 Stephen M. Jones
 

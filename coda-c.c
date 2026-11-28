@@ -36,7 +36,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 
 	#define QWebsite "www.coda-c.com"
 	#define QCopyYears	"2026"
-	#define QVersion	"3.6"
+	#define QVersion	"3.7"
 
 	#include "./coda-c.h"
 Obj CArray_insertAt(CArray self,int index,Obj obj);
@@ -572,7 +572,8 @@ $boot() {
 	#define obj2meta(obj)	( &((CodaStructMeta *)obj)[-1] )
 	#define obj2meta0(obj)  ( (CodaStructMeta *)( ((void *)obj) - obj2meta(obj)->metasize ) )
 
-	enum { CodaMaxMeta=99, };
+	enum { CodaMaxMeta=99 };
+	enum { CodaMaxSize=0xFFFFFF, CodaMaxMetaSize=0xFFFF };
 
 bool OisaClass(Obj obj,Obj classobj) {
 	CodaCLASS *hunt=classO(classobj);
@@ -1048,7 +1049,11 @@ Obj Memory_alocO(int size) { return Memory_aloc(size,0,0); }
 _Atomic huge Object_Counter=0;
 
 Obj Memory_aloc(int size,CodaCLASS *clas,int extra) {
-	if (size<0) Die_("size %d ? class: %s",size,(clas ? clas->kClass : "?ZERO?"));
+	if (size<0 || size>CodaMaxSize)
+		Die_("object size %d range (0..%d) class: %s",size,(int)CodaMaxSize,(clas ? clas->kClass : "?ZERO?"));
+	if (extra<0 || extra>(int)(CodaMaxMetaSize-CodaMetaSize))
+		Die_("subclass storage %d too large (limit %d) class: %s",
+			extra,(int)(CodaMaxMetaSize-CodaMetaSize),(clas ? clas->kClass : "?ZERO?"));
 	CodaStructMeta *first=allocC(extra+CodaMetaSize+size);
 	CodaStructMeta *meta=first; if (extra) meta= (CodaStructMeta *) ( ((char *)first) + extra);
 	meta->metasize=extra+CodaMetaSize;
@@ -1152,8 +1157,11 @@ static pointer Memory_pack(void *enclosed,int newsize,void *clas) {
 	if (count==0 && clas->bits!=bits_Zerok)
 		Die_("You can't use count==0 for this class(%s). see: bits_Zerok",clas->kClass);
 	Assert_(clas->superNel>=1); Assert_(clas->size>0);
-	int size=count*clas->size,trans=0;
-	if (clas->kize) size=clas->kize+count;
+	huge big=(huge)count*clas->size;
+	if (clas->kize) big=(huge)clas->kize+count;
+	if (big>0x7FFFFF) Die_("%s: %d x %d bytes is too large for one object",clas->kClass,count,(int)clas->size);
+	int size=(int)big,trans=0;
+
 	int supNel=clas->superNel;
 	if (clas->bits==bits_Trans) {
 		size=0; trans=1;
