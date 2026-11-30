@@ -382,6 +382,7 @@ Keyword Keyword_TakeItem(char *word,Obj item);
 void Keyword_set_item(Keyword self,Obj object);
 Obj Keyword_get_item(Keyword self);
 #define Keyword_item Keyword_get_item
+huge Memory_alocO_max(void);
 Obj Memory_alocO(int size);
 extern _Atomic huge Object_Counter;
 Obj Memory_aloc(int size,CodaCLASS *clas,int extra);

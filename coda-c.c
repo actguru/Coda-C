@@ -1044,6 +1044,8 @@ Obj $(get_item) { return(_ item); }
 	static_assert(CodaMetaSize==sizeof(CodaStructMeta),"MetaSize Error.");
 	static_assert(sizeof(struct CodaPublicMeta_)==sizeof(CodaStructMeta),"MetaSize Error 2.");
 
+huge Memory_alocO_max() { return CodaMaxSize; }
+
 Obj Memory_alocO(int size) { return Memory_aloc(size,0,0); }
 
 _Atomic huge Object_Counter=0;
@@ -1159,7 +1161,8 @@ static pointer Memory_pack(void *enclosed,int newsize,void *clas) {
 	Assert_(clas->superNel>=1); Assert_(clas->size>0);
 	huge big=(huge)count*clas->size;
 	if (clas->kize) big=(huge)clas->kize+count;
-	if (big>0x7FFFFF) Die_("%s: %d x %d bytes is too large for one object",clas->kClass,count,(int)clas->size);
+	if (big+extra>CodaMaxSize)
+		Die_("%s: %d x %d bytes is too large for one object",clas->kClass,count,(int)clas->size);
 	int size=(int)big,trans=0;
 
 	int supNel=clas->superNel;
@@ -1169,7 +1172,6 @@ static pointer Memory_pack(void *enclosed,int newsize,void *clas) {
 			Die_("You can't create multiple of Arrayed Classes(%d * %d)",supNel,count);
 		supNel*=count;
 		}
-	Assert_(size+extra<0x7FFFFF);
 	Obj obj=0;
 	if (clas->superClass && clas->superClass->bits!=bits_Root) {
 		if (count!=1 && !trans)	{
