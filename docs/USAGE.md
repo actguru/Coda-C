@@ -31,10 +31,10 @@ sudo ldconfig             # Linux only: refresh the library cache
 Compile your own programs like this:
 
 ```sh
-cc -std=gnu17 prog.c -lcoda-c -lm -o prog
+cc -std=gnu17 prog.c -lcoda-c -o prog
 ```
 
-On Linux, version 3.6's shared library does not record its dependency on the math library, so add `-lm` after `-lcoda-c` or the link fails with `undefined reference to llround`.
+From version 3.7 the shared library links the math library itself. With 3.6 or earlier on Linux, add `-lm` after `-lcoda-c` or the link fails with `undefined reference to llround`.
 
 You can also skip installation and compile the library source straight into your program. This is how the samples in this guide and the test suite are built:
 

@@ -1,12 +1,12 @@
 # Limits, behavior to know, and known issues
 
-What Coda-C 3.6 will and will not do, with the numbers that were measured. The [Known issues](#known-issues) section describes the library as of this version and may be out of date after later releases.
+What Coda-C 3.7 will and will not do, with the numbers that were measured. The [Known issues](#known-issues) section describes the library as of this version and may be out of date after later releases.
 
 ## Summary
 
 | Area | Limit or rule |
 | --- | --- |
-| Single object size | Under 8,388,607 bytes when created with `newO`/`newOC` |
+| Single object size | Under 8,388,607 bytes with `newO`/`newOC`, up to 16,777,215 bytes with `alocO` |
 | Retain count | 65,535 at most, then it wraps |
 | `Char_F` result | 4,095 characters, longer output is cut off |
 | `Array` / `Dictionary` size | Not limited by the object size limit |
@@ -30,18 +30,21 @@ Going the other way is always fine: any `Char` or `Os` constant is a valid `char
 
 ## Object size
 
-`newO`, `newOC` and the class constructors abort when one object's storage would reach 8,388,607 bytes. Measured on 3.6:
+`newO`, `newOC` and the class constructors abort when one object's storage would reach 8,388,607 bytes. Measured on 3.7:
 
 | Call | Result |
 | --- | --- |
 | `newOC(Char,8000000)` | works, size 8,000,000 |
-| `newOC(Char,9000000)` | aborts: `Memory_newOOR: !True(size+extra<0x7FFFFF)` |
+| `newOC(Char,9000000)` | aborts: `Memory_newOOR: Char: 9000000 x 1 bytes is too large for one object` |
+| `alocO(16777215)` | works, size 16,777,215 |
+| `alocO(16777216)` | aborts: `Memory_aloc: object size 16777216 range (0..16777215)` |
+| `alocO(20000000)` | aborts (versions before 3.7 accepted it and reported a size of 3,222,784) |
 
 The limit is per object. An `Array` keeps its elements in separate memory, so it can hold millions of elements: arrays of 2,000,000 elements were created and cleared in testing. The limit matters for one large `Char`, `Pointer` or `kize` object.
 
 ## Retain counts
 
-The retain count is 16 bits. Counting from 1, the 65,535th `keepO` call takes it past 65,535 and it becomes 0. A count of 0 means "never freed", so from then on `freeO` does nothing and the object leaks. There is no warning. This was measured on 3.6: the count read 0 after 65,535 calls.
+The retain count is 16 bits. Counting from 1, the 65,535th `keepO` call takes it past 65,535 and it becomes 0. A count of 0 means "never freed", so from then on `freeO` does nothing and the object leaks. There is no warning. This was measured on 3.7: the count read 0 after 65,535 calls.
 
 If one object may be shared by more than 65,534 owners, give each group its own object or keep your own counter.
 
@@ -90,7 +93,7 @@ The retain count and `Object_Counter` are atomic, but sequences such as "check t
 ## Building
 
 - Compilers: gcc or clang with `-std=gnu17`. The header uses statement expressions, `$` in identifiers and zero-length arrays.
-- Linking: on Linux the 3.6 shared library needs `-lm` on the link line (see [USAGE.md](USAGE.md#1-build-and-install)).
+- Linking: from 3.7 the shared library links the math library itself, so `-lcoda-c` is enough. Version 3.6 and earlier need `-lm` after `-lcoda-c` (see [USAGE.md](USAGE.md#1-build-and-install)).
 - Windows is not officially supported, and the Makefile notes install problems there.
 
 ## Naming
@@ -99,11 +102,10 @@ Class functions use the name `Class_function`, so class and function names share
 
 ## Known issues
 
-As of version 3.6. These were found by running the library under AddressSanitizer and UBSan and by reading the source.
+As of version 3.7. These were found by running the library under AddressSanitizer and UBSan and by reading the source.
 
 | Issue | Effect | Workaround |
 | --- | --- | --- |
 | Subclass storage not a multiple of 8 bytes | A subclass whose own storage is, for example, a `short` puts the next object header at a misaligned address. UBSan reports it, and stricter CPUs may fault. | Add `SubClassOk();` after every subclass, which turns the mistake into a compile error. Pad the storage to a multiple of 8 bytes. |
-| `alocO` has no size check | `alocO(20000000)` succeeds but `sizeO` reports 3,222,784, because the 24-bit size field wraps at 16,777,216. | Keep `alocO` objects under 8 MB, or use `allocC` for large blocks. |
 | Retain count wraps silently | See [Retain counts](#retain-counts). | Keep sharing under 65,535. |
 | `coda-h` copies source lines into fixed buffers | A very long source line can overflow a buffer or abort the generator. | Keep source lines under 255 characters in the files `coda-h` reads. |
