@@ -68,6 +68,23 @@ static void $(dtor) { if (_ victim && reent_dict) Dictionary_removeKey(reent_dic
 CodaClass(Reent,struct Reent_,Root);
 #undef class
 
+// Classes for the subclass-storage limit: parts in front of the root class share a 16-bit offset
+struct BigRoot_ { char b[1000]; };
+#define class BigRoot
+CodaClassZerosC();
+CodaClass(BigRoot,struct BigRoot_,Root);
+#undef class
+struct BigOk_ { char s[65000]; };
+#define class BigOk
+CodaClassZerosC();
+CodaClass(BigOk,struct BigOk_,BigRoot);
+#undef class
+struct BigBad_ { char s[65504]; };           // + 16 byte header = 65,520: one byte more than allowed
+#define class BigBad
+CodaClassZerosC();
+CodaClass(BigBad,struct BigBad_,BigRoot);
+#undef class
+
 // Subclass chain for virtual dispatch
 typedef int OSig$(area,int scale);
 #define class Shape
@@ -137,6 +154,16 @@ static void aloc_too_big(void)  { alocO(0x1000000); }
 static void aloc_wrapping(void) { alocO(20000000); }
 static void aloc_negative(void) { alocO(-1); }
 static void newOC_count_overflows_int(void) { newOC(Counted,0x7FFFFFFF); }
+// removeAll/removeBlock used to copy the removed pointers into an object (8 MB limit) in 3.5.
+static void remove_all_huge(void) {
+	enum { N=1048576 };
+	Array a=newO(Array);
+	for(int j=0;j<N;++j) Array_add(a,Os("x"));
+	Array_removeAll(a);
+	freeO(a);
+	}
+static void test_remove_all_at_1048576(void) { CHECK(dies_with_signal(remove_all_huge)==0); }
+
 static void test_alocO_size_limits(void) {
 	Obj o=alocO(0xFFFFFF);
 	CHECK_EQ(sizeO(o),0xFFFFFF);
@@ -146,6 +173,25 @@ static void test_alocO_size_limits(void) {
 	CHECK(dies_with_signal(aloc_wrapping)==SIGABRT);
 	CHECK(dies_with_signal(aloc_negative)==SIGABRT);
 	CHECK(dies_with_signal(newOC_count_overflows_int)==SIGABRT);
+	}
+
+// newO/newOC share the alocO limit (24 bits): 16,777,215 bytes. It used to stop at 8,388,607.
+static void newOC_one_over(void)  { newOC(Char,0x1000000); }
+static void bigbad_new(void)      { newO(BigBad); }
+static void test_object_size_limit(void) {
+	CHECK_EQ(Memory_alocO_max(),0xFFFFFF);
+	cleanO Char nine=newOC(Char,9000000);          // above the old 8 MB limit
+	CHECK_EQ(sizeO(nine),9000000);
+	Char big=newOC(Char,0xFFFFFF);
+	CHECK_EQ(sizeO(big),0xFFFFFF);
+	big[0xFFFFFE]=1;                               // last byte is writable (ASan checks the bounds)
+	freeO(big);
+	CHECK(dies_with_signal(newOC_one_over)==SIGABRT);
+	}
+
+static void test_subclass_storage_limit(void) {
+	{ cleanO BigOk ok=newO(BigOk); CHECK(ok!=0); CHECK(isa_(ok,BigRoot)); }   // 65,000 bytes: allowed
+	CHECK(dies_with_signal(bigbad_new)==SIGABRT);                           // 65,504 bytes: too much
 	}
 
 static void test_newOC_counts(void) {
@@ -195,8 +241,7 @@ static void test_os_in_containers(void) {
 	}
 
 static void test_keepO_on_os_is_noop(void) {
-	// Memory_keep reads the header before checking isOs() (open review finding, see known issues).
-	// This test only checks the behaviour, UBSan reports for it are covered in test_known_*.
+	// Memory_keep must test isOs() before it reads the header. UBSan (make check-strict) flags a regression.
 	Obj s=Os("x");
 	CHECK(keepO(s)==s);
 	CHECK_EQ(countO(s),0);
@@ -812,16 +857,6 @@ static void test_array_large_remove_all_below_object_limit(void) {
 // These document findings from the 3.5 review that are still open. They are expected to fail
 // until the fixes land, and are skipped by default so `make check` stays green.
 
-// 3.5 regression: removeAll/removeBlock copy removed pointers into an object, which hits the 8 MB limit.
-static void remove_all_huge(void) {
-	enum { N=1048576 };
-	Array a=newO(Array);
-	for(int j=0;j<N;++j) Array_add(a,Os("x"));
-	Array_removeAll(a);
-	freeO(a);
-	}
-static void test_known_remove_all_at_1048576(void) { CHECK(dies_with_signal(remove_all_huge)==0); }
-
 // Retain count is an unsigned short: it wraps and the object becomes immortal (count 0 = never freed).
 static void test_known_retain_count_wrap(void) {
 	dtor_n=0;
@@ -886,12 +921,12 @@ int main(int argc,char **argv) {
 	// misc types and classes
 	RUN(test_keyword); RUN(test_pointer); RUN(test_virtual_dispatch_and_super); RUN(test_isa_and_class_queries);
 	RUN(test_responds); RUN(test_class_registry); RUN(test_root_info); RUN(test_allocC);
-	RUN(test_alocO_size_limits);
+	RUN(test_alocO_size_limits); RUN(test_remove_all_at_1048576); RUN(test_object_size_limit); RUN(test_subclass_storage_limit);
 	RUN(test_msg_hook); RUN(test_die_aborts_and_quit_exits); RUN(test_assert_is_always_on);
 
 	if (run_known) {
 		printf("-- known issues --\n");
-		RUN(test_known_remove_all_at_1048576); RUN(test_known_retain_count_wrap);
+		RUN(test_known_retain_count_wrap);
 		RUN(test_known_hash_probe_chain_length);
 		}
 
