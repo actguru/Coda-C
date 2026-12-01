@@ -2,7 +2,7 @@
 
 How Coda-C objects, classes and virtual calls work underneath. You do not need this to use the library, but it explains the rules in [USAGE.md](USAGE.md) and helps when you debug or contribute.
 
-This page describes the implementation of Coda-C 3.6 on a 64-bit system. Treat the layout as an implementation detail that can change between versions. Code that only uses the functions in [API.md](API.md) is not affected.
+This page describes the implementation of Coda-C 3.7 on a 64-bit system. Treat the layout as an implementation detail that can change between versions. Code that only uses the functions in [API.md](API.md) is not affected.
 
 ## Objects and their header
 
@@ -31,7 +31,7 @@ The header holds:
 
 Memory is allocated with `calloc`, so new objects start zeroed. `Object_Counter` goes up by one for each allocation and down by one when an object is destroyed. When `Memory_SecurityOn` is true (the default), the whole block is overwritten with zeros before it is freed.
 
-The 16-bit retain count and the 24-bit size are the source of the limits in [LIMITS.md](LIMITS.md).
+The 16-bit retain count, the 24-bit size and the 16-bit `metasize` are the source of the limits in [LIMITS.md](LIMITS.md): 65,535 references, 16,777,215 bytes per object, and just under 65,520 bytes of subclass storage ahead of the root class.
 
 ## String constants
 
@@ -109,7 +109,7 @@ Because the key is compared by address, each signature must have exactly one def
 
 ## Array internals
 
-An `Array` stores its elements in one block of pointers with spare room at the front and the back. Inserting or removing at either end moves nothing. The block grows by a factor of 1.6 when full and shrinks when it is a tenth full or less. The storage is ordinary `calloc` memory, not an object, which is why an array can hold more than the 8 MB single-object limit.
+An `Array` stores its elements in one block of pointers with spare room at the front and the back. Inserting or removing at either end moves nothing. The block grows by a factor of 1.6 when full and shrinks when it is a tenth full or less. The storage is ordinary `calloc` memory, not an object, which is why an array can hold more than the 16 MB single-object limit.
 
 ## Dictionary internals
 

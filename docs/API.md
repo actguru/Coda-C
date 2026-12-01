@@ -1,6 +1,6 @@
 # Coda-C API reference
 
-Reference for Coda-C 3.6. Function declarations below are taken directly from `coda-c.h`. For tutorials see [USAGE.md](USAGE.md).
+Reference for Coda-C 3.7. Function declarations below are taken directly from `coda-c.h`. For tutorials see [USAGE.md](USAGE.md).
 
 - [Conventions](#conventions)
 - [Memory and ownership](#memory-and-ownership)
@@ -28,6 +28,7 @@ Reference for Coda-C 3.6. Function declarations below are taken directly from `c
 
 ```c
 Obj Memory_alocO(int size);
+huge Memory_alocO_max(void);
 Obj Memory_newO(Obj obj,int nel);
 void Memory_free(Obj obj);
 Obj Memory_keep(Obj obj);
@@ -51,7 +52,8 @@ void clean_C(const void *vp);
 | --- | --- | --- |
 | `newO(class)` | `Memory_newO(Class_class,1)` | New zeroed object of a class. **New.** |
 | `newOC(class,count)` | `Memory_newO(Class_class,count)` | New object with `count` elements, or `count` extra bytes for `kize` classes such as `Char`. **New.** `count` of 0 aborts unless the class is marked `CodaClass_Zerok()`. |
-| `alocO(size)` | `Memory_alocO(size)` | New classless zeroed object of `size` bytes (class `Void`). **New.** |
+| `alocO(size)` | `Memory_alocO(size)` | New classless zeroed object of `size` bytes (class `Void`). Aborts when `size` is negative or above `Memory_alocO_max()`. **New.** |
+| | `Memory_alocO_max()` | The largest size of one object, 16,777,215 bytes. This applies to `newO` and `newOC` as well. |
 | `keepO(obj)` | `Memory_keep(obj)` | Retain count +1. Returns `obj`. Safe for `NULL` and `Os` constants. |
 | `freeO(obj)` | `Memory_free(obj)` | Retain count -1. Destroys the object when it reaches 0. Safe for `NULL` and `Os` constants. |
 | `countO(obj)` | `Memory_count(obj)` | Retain count. `-1` for `NULL`, `0` for `Os` constants. |

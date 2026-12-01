@@ -21,7 +21,7 @@ A passing run ends like this:
 ok       test_root_info
 ok       test_allocC
 ...
-71 tests, 0 failed
+75 tests, 0 failed
 ```
 
 A failing check prints the file, line and expression before the `not ok` line:
@@ -53,6 +53,7 @@ The program exits with a non-zero status when any test fails, so it can gate a b
 | Classes | Virtual calls, `super_`, `isa_`, `OResponds`, the class registry |
 | Failure paths | Bad indexes, zero counts, `Die_`, `Quit_` and `Assert_` behavior |
 | Large arrays | One million elements added and removed |
+| Size limits | `alocO`, `newO` and `newOC` at 16,777,215 bytes and one byte over, and the subclass storage limit |
 
 Every test also checks that `Object_Counter` returns to where it started, so a leaked object fails the test that leaked it by name.
 
@@ -94,7 +95,7 @@ RUN(test_array_roundtrip);
 RUN(test_remove_past_end_aborts);
 ```
 
-Added to the existing suite, these two pass and the count goes from 71 to 73.
+Added to the existing suite, these two pass and the count goes up by two.
 
 Tips:
 

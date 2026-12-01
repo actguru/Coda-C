@@ -6,7 +6,8 @@ What Coda-C 3.7 will and will not do, with the numbers that were measured. The [
 
 | Area | Limit or rule |
 | --- | --- |
-| Single object size | Under 8,388,607 bytes with `newO`/`newOC`, up to 16,777,215 bytes with `alocO` |
+| Single object size | Up to 16,777,215 bytes (24 bits), for `newO`, `newOC` and `alocO` alike. `Memory_alocO_max()` returns the limit |
+| Subclass storage | The parts of a subclass object in front of its root class total under 65,520 bytes, headers included |
 | Retain count | 65,535 at most, then it wraps |
 | `Char_F` result | 4,095 characters, longer output is cut off |
 | `Array` / `Dictionary` size | Not limited by the object size limit |
@@ -30,17 +31,24 @@ Going the other way is always fine: any `Char` or `Os` constant is a valid `char
 
 ## Object size
 
-`newO`, `newOC` and the class constructors abort when one object's storage would reach 8,388,607 bytes. Measured on 3.7:
+An object's storage is limited by the 24-bit `size` field in its header: 16,777,215 bytes. `newO`, `newOC`, the class constructors and `alocO` all abort for anything larger, and `Memory_alocO_max()` returns the limit so a program can check first. Measured on 3.7:
 
 | Call | Result |
 | --- | --- |
-| `newOC(Char,8000000)` | works, size 8,000,000 |
-| `newOC(Char,9000000)` | aborts: `Memory_newOOR: Char: 9000000 x 1 bytes is too large for one object` |
+| `newOC(Char,9000000)` | works, size 9,000,000 |
+| `newOC(Char,16777215)` | works, size 16,777,215 |
+| `newOC(Char,16777216)` | aborts: `Memory_newOOR: Char: 16777216 x 1 bytes is too large for one object` |
 | `alocO(16777215)` | works, size 16,777,215 |
 | `alocO(16777216)` | aborts: `Memory_aloc: object size 16777216 range (0..16777215)` |
-| `alocO(20000000)` | aborts (versions before 3.7 accepted it and reported a size of 3,222,784) |
+| `alocO(20000000)` | aborts |
 
-The limit is per object. An `Array` keeps its elements in separate memory, so it can hold millions of elements: arrays of 2,000,000 elements were created and cleared in testing. The limit matters for one large `Char`, `Pointer` or `kize` object.
+Versions before 3.7 accepted `alocO(20000000)` and reported a size of 3,222,784, because the size wrapped at 16,777,216. Builds before the 3.7.1 update stopped `newO` and `newOC` at 8,388,607 bytes.
+
+The limit is per object. An `Array` keeps its elements in separate memory, so it can hold millions of elements: arrays of 2,000,000 elements were created and cleared in testing. The limit matters for one large `Char`, `Pointer` or `kize` object, or for a memory block made with `alocO`. For larger blocks use `allocC`, which has no such limit and returns plain memory that is not an object.
+
+### Subclass storage
+
+A subclass object keeps the storage of every subclass part in front of its root class, and each part has its own 16-byte header. The distance from the object back to the start of the allocation is stored in 16 bits, so these parts together, headers included, must stay under 65,520 bytes. A subclass with a 65,000 byte field works. One of 65,504 bytes aborts with `Memory_aloc: subclass storage 65520 too large (limit 65519)`. The root class is not counted, so it can be as large as a plain object.
 
 ## Retain counts
 
