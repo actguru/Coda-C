@@ -1044,7 +1044,7 @@ Obj $(get_item) { return(_ item); }
 	static_assert(CodaMetaSize==sizeof(CodaStructMeta),"MetaSize Error.");
 	static_assert(sizeof(struct CodaPublicMeta_)==sizeof(CodaStructMeta),"MetaSize Error 2.");
 
-huge Memory_alocO_max() { return CodaMaxSize; }
+huge Memory_alocO_max(void) { return CodaMaxSize; }
 
 Obj Memory_alocO(int size) { return Memory_aloc(size,0,0); }
 
