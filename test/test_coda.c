@@ -836,12 +836,49 @@ static void test_die_aborts_and_quit_exits(void) {
 static void assert_fails(void) { Assert_(1==2); }
 static void test_assert_is_always_on(void) { CHECK(dies_with_signal(assert_fails)==SIGABRT); }
 
-// ---------------------------------------------------------------- hardening checks (3.5)
-static void array_out_of_range_insert(void) { Array a=newO(Array); Array_insertAt(a,5,Os("x")); }
-static void test_array_bad_index_aborts(void) { CHECK(dies_with_signal(array_out_of_range_insert)==SIGABRT); }
+// ---------------------------------------------------------------- bad indexes return false (3.8)
+// Up to 3.7 these aborted.  Now the functions return false, change nothing, and do not retain the object.
+static void test_array_bad_index_returns_false(void) {
+	cleanO Array a=newO(Array);
+	cleanO Char s=Char_Value("x");
+	Array_add(a,s);
+	CHECK_EQ(countO(s),2);
+	CHECK(!Array_insertAt(a,5,s));   CHECK(!Array_insertAt(a,-1,s));
+	CHECK(!Array_replaceAt(a,1,s));  CHECK(!Array_replaceAt(a,-1,s));
+	CHECK(!Array_removeAt(a,1));     CHECK(!Array_removeAt(a,-1));
+	CHECK_EQ(countO(s),2);                         // nothing was retained or released
+	CHECK_EQ(Array_count(a),1);
+	CHECK(Array_insertAt(a,1,s));    CHECK(Array_insertAt(a,0,s));      // the ends are valid
+	CHECK(Array_replaceAt(a,0,Os("y")));
+	CHECK(Array_removeAt(a,2));
+	CHECK_EQ(Array_count(a),2);
+	}
 
-static void remove_block_bad_range(void) { Array a=newO(Array); Array_add(a,Os("x")); Array_removeBlock(a,0,5); }
-static void test_array_remove_block_range_checked(void) { CHECK(dies_with_signal(remove_block_bad_range)==SIGABRT); }
+static void test_array_block_bad_range_returns_false(void) {
+	cleanO Array a=newO(Array);
+	pointer block[2]={Os("p"),Os("q")};
+	Array_add(a,Os("x"));
+	CHECK(!Array_removeBlock(a,0,5));  CHECK(!Array_removeBlock(a,-1,1));  CHECK(!Array_removeBlock(a,1,1));
+	CHECK(!Array_removeBlock(a,0,0));                                      // nothing to remove
+	CHECK(!Array_insertBlock(a,5,2,block));  CHECK(!Array_insertBlock(a,-1,2,block));
+	CHECK(!Array_takeBlock(a,5,2,block));    CHECK(!Array_insertBlock(a,0,0,block));
+	CHECK_EQ(Array_count(a),1);
+	CHECK(Array_insertBlock(a,1,2,block));
+	CHECK_EQ(Array_count(a),3);
+	CHECK(Array_removeBlock(a,0,3));
+	CHECK_EQ(Array_count(a),0);
+	}
+
+static void test_array_return_values(void) {
+	cleanO Array a=newO(Array);
+	CHECK(!Array_removeLast(a));                   // empty
+	CHECK(!Array_removeAll(a));                    // nothing removed
+	CHECK(Array_add(a,Os("x")));
+	CHECK(Array_take(a,Char_Value("y")));
+	CHECK(Array_removeLast(a));
+	CHECK(Array_removeAll(a));
+	CHECK_EQ(Array_count(a),0);
+	}
 
 // ---------------------------------------------------------------- large arrays
 static void test_array_large_remove_all_below_object_limit(void) {
@@ -906,7 +943,7 @@ int main(int argc,char **argv) {
 	RUN(test_array_growth_and_shrink); RUN(test_array_insert_front_and_middle_stress);
 	RUN(test_array_block_ops); RUN(test_array_remove_block_destroys_in_reverse); RUN(test_array_newblock);
 	RUN(test_array_name_and_set); RUN(test_array_join); RUN(test_array_info_and_tostring); RUN(test_array_nested);
-	RUN(test_array_bad_index_aborts); RUN(test_array_remove_block_range_checked);
+	RUN(test_array_bad_index_returns_false); RUN(test_array_block_bad_range_returns_false); RUN(test_array_return_values);
 	RUN(test_array_large_remove_all_below_object_limit);
 	// Dictionary
 	RUN(test_dict_basic); RUN(test_dict_set_retains_take_consumes); RUN(test_dict_remove_key);
