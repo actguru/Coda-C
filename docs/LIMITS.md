@@ -62,7 +62,6 @@ Coda-C reports misuse by aborting, not by returning an error code:
 
 | Situation | Result |
 | --- | --- |
-| `Array_insertAt`, `Array_replaceAt`, `Array_removeAt`, `Array_removeBlock` with an invalid index | aborts |
 | `newOC(class,0)` for a class without `CodaClass_Zerok()` | aborts |
 | `obj_` with a signature the object does not implement | aborts, `does not respond to` |
 | `newO`/`newOC` for an object over the size limit | aborts |
@@ -74,7 +73,8 @@ These are gentler:
 | Situation | Result |
 | --- | --- |
 | `Array_sub` past either end | `NULL` |
-| `Array_removeLast` on an empty array | `false` |
+| `Array_insertAt`, `Array_replaceAt`, `Array_removeAt`, `Array_removeBlock`, `Array_insertBlock`, `Array_takeBlock` with an invalid index | `false`, nothing changes and nothing is retained |
+| `Array_removeLast`, `Array_removeAll` on an empty array | `false` |
 | `Dict_sub` for a missing key | `NULL` |
 | `Dictionary_removeKey` for a missing key | `false` |
 | `freeO(NULL)`, `keepO(NULL)` | no effect |

@@ -198,9 +198,9 @@ fruit: apple < fig < pear
 
 Points worth noting:
 
-- Indexes passed to `Array_insertAt`, `Array_replaceAt`, `Array_removeAt` and `Array_removeBlock` must be valid. An invalid index aborts the program. The exception is `Array_insertAt` with an index equal to the count, which appends.
+- The functions that take an index (`Array_insertAt`, `Array_replaceAt`, `Array_removeAt`, `Array_removeBlock`, `Array_insertBlock`, `Array_takeBlock`) return `false` for an invalid index. They change nothing and do not retain the object you passed, so there is nothing to release. Check the result when the index comes from outside your program. Earlier builds aborted instead. `Array_insertAt` with an index equal to the count appends.
 - `Array_sub` is forgiving. An out-of-range index returns `NULL`.
-- `Array_removeLast` returns `false` on an empty array instead of aborting.
+- `Array_removeLast` and `Array_removeAll` return `false` when there was nothing to remove.
 - `Array_removeObject` compares by address and removes every match.
 - An array accepts `NULL` elements.
 - `Array_rawAddress` exposes the internal pointer vector, which is handy for `qsort`. The address is invalid once the array changes.
@@ -516,7 +516,7 @@ A signature is identified by its key constant, so define it once and declare it 
 
 ### Basic mode
 
-If the short macros (`$`, `_`, `_$`, `_$2` and `ei`) clash with your own code, define `CODA_BASIC` before including the header. Everything else keeps working.
+If the short macros (`$`, `_`, `_$` and `ei`) clash with your own code, define `CODA_BASIC` before including the header. Everything else keeps working.
 
 ```c
 #define CODA_BASIC 1                          // leaves out the short $ _ and ei macros

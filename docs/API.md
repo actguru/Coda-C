@@ -21,7 +21,7 @@ Reference for Coda-C 3.7. Function declarations below are taken directly from `c
 - Functions are named `Class_function`. Many have a short alias, listed in the tables below.
 - **New** means the function returns a new object with a retain count of 1. Release it with `freeO` or declare the variable `cleanO`. A few of these functions return a string constant in unusual cases (for example `ToContainer`), so always release results with `freeO`. It does nothing to a constant.
 - **Retains** means the callee keeps its own reference (`keepO`). **Takes** means the callee takes over your reference. Declarations mark taken arguments with `$CONSUMED`.
-- Functions that take an index abort on an invalid one unless the entry says otherwise. See [LIMITS.md](LIMITS.md#errors-abort-the-program).
+- The `Array` functions that take an index return `false` for an invalid one and change nothing. Other misuse, listed in [LIMITS.md](LIMITS.md#errors-abort-the-program), aborts.
 - Functions given a `NULL` object return a neutral value where stated, such as a count of 0.
 
 ## Memory and ownership
@@ -102,17 +102,17 @@ Char Array_Join(Array array,char *delimiter);
 ```c
 int Array_get_count(Array self);
 Obj Array_subInt(Array self,int ix);
-Obj Array_addObject(Array self,Obj obj);
-void Array_takeObject(Array self,Obj $CONSUMED obj);
-Obj Array_insertAt(Array self,int index,Obj obj);
-Obj Array_replaceAt(Array self,int ix,Obj obj);
-void Array_removeAt(Array self,int dix);
+bool Array_addObject(Array self,Obj obj);
+bool Array_takeObject(Array self,Obj $CONSUMED obj);
+bool Array_insertAt(Array self,int index,Obj obj);
+bool Array_replaceAt(Array self,int ix,Obj obj);
+bool Array_removeAt(Array self,int dix);
 bool Array_removeLast(Array self);
 int Array_removeObject(Array self,Obj object);
-void Array_removeAll(Array self);
-void Array_insertBlock(Array self,int index,int count,pointer block);
-void Array_takeBlock(Array self,int index,int count,pointer block);
-void Array_removeBlock(Array self,int dix,int count);
+bool Array_removeAll(Array self);
+bool Array_insertBlock(Array self,int index,int count,pointer block);
+bool Array_takeBlock(Array self,int index,int count,pointer block);
+bool Array_removeBlock(Array self,int dix,int count);
 Array Array_NewBlock(Array proto,int count,pointer block);
 pointer Array_rawAddress(Array self);
 void Array_set_name(Array self,char* name);
@@ -126,16 +126,16 @@ Char Array_Diag(Array array);
 | --- | --- |
 | `Array_get_count` (`Array_count`) | Number of elements. `0` for a `NULL` array. |
 | `Array_subInt` (`Array_sub`) | Element at `ix`, or `NULL` when `ix` is out of range. |
-| `Array_addObject` (`Array_add`) | Appends and **retains**. Returns the object. `NULL` elements are accepted. |
+| `Array_addObject` (`Array_add`) | Appends and **retains**. Returns `true`. `NULL` elements are accepted. |
 | `Array_takeObject` (`Array_take`) | Appends and **takes** your reference. |
-| `Array_insertAt` | Inserts at `index` (0 through the count) and **retains**. Aborts on any other index. |
-| `Array_replaceAt` | Replaces element `ix`: retains the new object and releases the old. `ix` must be valid. |
-| `Array_removeAt` | Removes and releases the element at `dix`. |
+| `Array_insertAt` | Inserts at `index` (0 through the count) and **retains**. Returns `false`, and retains nothing, for any other index. |
+| `Array_replaceAt` | Replaces element `ix`: retains the new object and releases the old. Returns `false`, changing nothing, if `ix` is not valid. |
+| `Array_removeAt` | Removes and releases the element at `dix`. Returns `false` if `dix` is not valid. |
 | `Array_removeLast` | Removes and releases the last element. Returns `false` on an empty array. |
 | `Array_removeObject` | Removes every element equal to `object` (same address). Returns how many. |
-| `Array_removeAll` | Removes and releases every element. |
-| `Array_insertBlock` / `Array_takeBlock` | Insert `count` pointers from `block` at `index`, retaining them or taking them. |
-| `Array_removeBlock` | Removes `count` elements starting at `dix`. Elements are released last to first. |
+| `Array_removeAll` | Removes and releases every element. Returns `false` if the array was already empty. |
+| `Array_insertBlock` / `Array_takeBlock` | Insert `count` pointers from `block` at `index`, retaining them or taking them. Return `false` if `count` is less than 1 or `index` is not valid. |
+| `Array_removeBlock` | Removes `count` elements starting at `dix`. Elements are released last to first. Returns `false` if the range is not valid or `count` is less than 1. |
 | `Array_NewBlock` | **New** array from a block of pointers. A `proto` of `NULL` makes an `Array`; pass a `CArray` object for a raw one. |
 | `Array_rawAddress` | Pointer to the internal vector. Invalid after the array changes. |
 | `Array_set_name` / `Array_get_name` (`Array_name`) | Optional name used in diagnostics. A `NULL` or empty name clears it. The name is copied. |
@@ -164,7 +164,6 @@ void Dictionary_auto(Dictionary dict);
 int4 Dictionary_autoDisable(Dictionary dict,bool disable);
 void Dictionary_hash(Dictionary dict,uint32_t (*hasher)(const char *string));
 void Dictionary_hash_default(Dictionary dict);
-void Dictionary_hash_build(Dictionary dict);
 Char Dictionary_Diag(Dictionary dict);
 ```
 
@@ -195,7 +194,6 @@ for(Keyword k=Dictionary_scan(dict);k;k=Dictionary_next(k))
 | `Dictionary_autoDisable(dict,true)` | Stops the automatic switch to hashing. Returns the threshold, 32. |
 | `Dictionary_hash_default(dict)` | Turns hashing on with the built-in hash now. |
 | `Dictionary_hash(dict,hasher)` | Turns hashing on with your own `uint32_t (*)(const char *)`. A `NULL` hasher drops the index and returns to the plain list; combine it with `Dictionary_autoDisable` to keep it off. |
-| `Dictionary_hash_build(dict)` | Rebuilds the index. Called for you when needed. |
 
 A custom hasher must return `uint32_t` and must give equal strings equal values. Keys that hash alike are handled correctly, only slower.
 
@@ -278,7 +276,7 @@ A signature is identified by the address of its `sig_name` key, so define it in 
 | `self$` | Inside a class, `self` located to this class's part of a subclass object. |
 | `sizeat(type)` | `sizeof` of the object a pointer type refers to. |
 
-Shorthand available unless you define `CODA_BASIC`: `$(name,args)`, `_` (for `self->`), `_$(name,args)` (call `Class_name(self,args)`), `_$2(name,args)`, and `ei` (for `else if`).
+Shorthand available unless you define `CODA_BASIC`: `$(name,args)`, `_` (for `self->`), `_$(name,args)` (call `Class_name(self,args)`), and `ei` (for `else if`).
 
 For the hooks (`dtor`, `itor`, `etor`, `ekeep`, `kize`, `bits`) see [OBJECT_MODEL.md](OBJECT_MODEL.md#classes-and-subclasses).
 

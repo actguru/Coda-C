@@ -21,7 +21,7 @@ A passing run ends like this:
 ok       test_root_info
 ok       test_allocC
 ...
-75 tests, 0 failed
+76 tests, 0 failed
 ```
 
 A failing check prints the file, line and expression before the `not ok` line:
@@ -51,7 +51,7 @@ The program exits with a non-zero status when any test fails, so it can gate a b
 | `Array` | Add, take, insert, replace, remove at either end and in the middle, destruction order, growth and shrink, block operations, `Array_Join`, names, nesting |
 | `Dictionary` | Set, take, replace, remove, scan, keys, names, automatic hashing at 32 keys, `autoDisable`, random operations checked against a shadow table, a hasher where every key collides, switching hashers, destructors that remove other keys |
 | Classes | Virtual calls, `super_`, `isa_`, `OResponds`, the class registry |
-| Failure paths | Bad indexes, zero counts, `Die_`, `Quit_` and `Assert_` behavior |
+| Failure paths | Bad array indexes and ranges return `false` and retain nothing, zero counts, `Die_`, `Quit_` and `Assert_` behavior |
 | Large arrays | One million elements added and removed |
 | Size limits | `alocO`, `newO` and `newOC` at 16,777,215 bytes and one byte over, and the subclass storage limit |
 
@@ -82,17 +82,19 @@ static void test_array_roundtrip(void) {
 	Array_take(a,Char_Value("y"));
 	CHECK_EQ(Array_count(a),2);
 	CHECK_STR(Array_sub(a,1),"y");
+	CHECK(!Array_removeAt(a,5));                  // a bad index returns false and changes nothing
+	CHECK_EQ(Array_count(a),2);
 	}
 
-static void remove_past_end(void) { Array a=newO(Array); Array_removeAt(a,3); }
-static void test_remove_past_end_aborts(void) { CHECK(dies_with_signal(remove_past_end)==SIGABRT); }
+static void negative_size(void) { alocO(-1); }
+static void test_negative_size_aborts(void) { CHECK(dies_with_signal(negative_size)==SIGABRT); }
 ```
 
 Register the tests in `main`:
 
 ```c
 RUN(test_array_roundtrip);
-RUN(test_remove_past_end_aborts);
+RUN(test_negative_size_aborts);
 ```
 
 Added to the existing suite, these two pass and the count goes up by two.

@@ -2,7 +2,7 @@
 
 Coda-C is an object system for C: retain-counted objects, classes with inheritance and virtual calls, and a dynamic `Array` and `Dictionary`, all written in plain C with no preprocessor step. It is a shared library (`libcoda-c`), one header (`coda-c.h`) and a header generator (`coda-h`).
 
-This documentation describes Coda-C 3.6.
+This documentation describes Coda-C 3.7.
 
 ## Where to start
 
@@ -34,7 +34,7 @@ The ideas behind it:
 - **Objects are pointers.** A `Char` is a `char *` you can pass to `printf`. Each object has a hidden header with its class and a retain count.
 - **Ownership is explicit.** Creating an object gives you one reference. Containers retain what you add. `freeO` or `cleanO` releases yours.
 - **Classes are C structs.** A few macros add a destructor, properties, subclasses and virtual functions that you call with `obj_`.
-- **Failures abort.** Misuse such as an invalid index stops the program with a message instead of returning an error code. [LIMITS.md](LIMITS.md) lists them.
+- **Serious misuse aborts.** Errors such as an oversized object or a missing virtual function stop the program with a message. A bad array index just returns `false`. [LIMITS.md](LIMITS.md) lists them.
 
 ## Documents
 
