@@ -39,7 +39,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 	#define QVersion	"3.7"
 
 	#include "./coda-c.h"
-Obj CArray_insertAt(CArray self,int index,Obj obj);
+bool CArray_insertAt(CArray self,int index,Obj obj);
 void Array_dtor(Array self);
 void Array_itor(Array self);
 Char Char_FromString(Char self,char *str);
@@ -48,8 +48,13 @@ void CMux_dtor(pointer cmux);
 void *CMux_Data4Key(pointer cmux,char *key);
 void *CMux_KeyData(pointer cmux,char *key,pointer data);
 void Dictionary_dtor(Dictionary self);
+void Dictionary_hash_build(Dictionary dict);
+bool DictHash_keyobj(Dictionary dict,char *key,pointer obj);
+bool DictHash_keydel(Dictionary dict,char *key);
+Obj DictHash_obj4key(Dictionary dict,char *key);
 extern CArray Global_objectPointers;
 Obj Memory_newOO(CodaCLASS *clas,int count);
+struct CodaStructMeta_ *Memory_metanext(struct CodaStructMeta_ *meta);
 Char Root_Info(Root self);
 extern CDictionary Signature_dictionary_dict;
 extern CDictionary Version_dictionary_dict;
@@ -96,9 +101,10 @@ static int count2nel(int count) {
 	}
 	#define eleAddr(ptr,index) (ptr->alla + ptr->zerox + index)
 
-static void CArray_copyBlock(CArray self,int dix,int count,Pointer block) {
+static bool CArray_copyBlock(CArray self,int dix,int count,Pointer block) {
 	Pointer pdest=eleAddr(self,dix);
 	for(int j=0;j<count;++j) *pdest++ = *block++;
+	return(1);
 	}
 
 static void CArray_copyBlockFromEnd(CArray self,int dix,int count,Pointer block) {
@@ -121,9 +127,9 @@ static void CArray_Smaller(CArray dest) {
 	CArray_Upgrade(dest,0,0,NULL,"Downsize");
 	}
 
-void Array_removeBlock(Array self,int dix,int count) {
-	if (count<1) return;
-	Assert_(dix>=0 && dix+count<=_ count);
+bool Array_removeBlock(Array self,int dix,int count) {
+	if (count<1) return(0);
+	if (!(dix>=0 && dix+count<=_ count)) return(0);
 
 	Pointer vec=eleAddr(self,dix);
 	Obj single=0; Pointer delayed=0;
@@ -142,6 +148,7 @@ void Array_removeBlock(Array self,int dix,int count) {
 		for(int j=count-1;j>=0;--j) etor_container(delayed[j],self);
 		freeC(delayed);
 		}
+	return(1);
 	}
 
 static void CArray_Upgrade(CArray dest,int dix,int count,Pointer block,$UNUSED char *msg) {
@@ -157,9 +164,9 @@ static void CArray_Upgrade(CArray dest,int dix,int count,Pointer block,$UNUSED c
 	dest->name=destName; grade->name=0;
 	}
 
-void Array_takeBlock(Array self,int index,int count,pointer block) {
-	if (count<1) return;
-	Assert_(index>=0 && index<=_ count);
+bool Array_takeBlock(Array self,int index,int count,pointer block) {
+	if (count<1) return(0);
+	if (!(index>=0 && index<=_ count)) return(0);
 	Char msg=0; int tailcount=_ count - index;
 	if (index==0) { msg="Expand Front";
 		if (count<= _ zerox) {
@@ -188,11 +195,11 @@ void Array_takeBlock(Array self,int index,int count,pointer block) {
 			}
 	  	}
 	CArray_Upgrade(self,index,count,block,msg);
+	return(1);
 	}
 
-Obj CArray_insertAt(CArray self,int index,Obj obj) {
-	Array_takeBlock(self,index,1,&obj);
-	return(obj);
+bool CArray_insertAt(CArray self,int index,Obj obj) {
+	return Array_takeBlock(self,index,1,&obj);
 	}
 
 method$(Char,ToString) { return Char_F("%s[%d]",kindO(self),_ count); }
@@ -261,43 +268,45 @@ Array Array_NewBlock(Array proto,int count,pointer block) {
 	return(self);
 	}
 
-void $(insertBlock,int index,int count,pointer block) {
+bool $(insertBlock,int index,int count,pointer block) {
 	Pointer source=block;
-	for(int j=0;j<count;++j) ekeep_container(source[j],self);
-	Array_takeBlock(self,index,count,block);
+	bool ret=Array_takeBlock(self,index,count,block);
+	if (ret) for(int j=0;j<count;++j) ekeep_container(source[j],self);
+	return(ret);
 	}
 
-Obj $(insertAt,int index,Obj obj) {
-	ekeep_container(obj,self);
-	return CArray_insertAt(self,index,obj);
+bool $(insertAt,int index,Obj obj) {
+	bool ret=CArray_insertAt(self,index,obj);
+	if (ret) ekeep_container(obj,self);
+	return(ret);
 	}
 
-void $(removeAt,int dix) {
-	Array_removeBlock(self,dix,1);
+bool $(removeAt,int dix) {
+	return Array_removeBlock(self,dix,1);
 	}
 
-Obj $(addObject,Obj obj) {
-	return _$2(insertAt,_$(get_count),obj);
+bool $(addObject,Obj obj) {
+	int4 nel=_$(get_count);
+	return _$(insertAt,nel,obj);
 	}
 
-void $(takeObject,Obj $CONSUMED obj) {
-	CArray_insertAt(self,_$(get_count),obj);
+bool $(takeObject,Obj $CONSUMED obj) {
+	return CArray_insertAt(self,_$(get_count),obj);
 	}
 
 bool $(removeLast) {
 	int4 nel=_$(get_count);
-	if (nel==0) return(0);
-	_$(removeAt,nel-1);
-	return(1);
+	return _$(removeAt,nel-1);
 	}
 
-Obj $(replaceAt,int ix,Obj obj) {
-	Pointer ptr=Array_rawAddress(self); Assert_(ix>=0 && ix<Array_count(self));
+bool $(replaceAt,int ix,Obj obj) {
+	if (!(ix>=0 && ix<Array_count(self))) return(0);
+	Pointer ptr=Array_rawAddress(self);
 		ekeep_container(obj,self);
 		Obj old=ptr[ix];
 		ptr[ix]=obj;
 		etor_container(old,self);
-	return(obj);
+	return(1);
 	}
 
 method$(Char,xmlTag) { return Os("array"); (void)self; }
@@ -313,8 +322,8 @@ int $(removeObject,Obj object) {
 	return(removed);
 	}
 
-void $(removeAll) {
-	Array_removeBlock(self,0,Array_count(self));
+bool $(removeAll) {
+	return Array_removeBlock(self,0,Array_count(self));
 	}
 
 method$(Char,ToDelimiter,int index) {

@@ -4,7 +4,7 @@
 
 VERSION = 3.7
 MAJOR   = 3
-COMPAT  = 3.3
+COMPAT  = 3.7
 MACMIN  = 10.8
 
 UNAME := $(shell uname)

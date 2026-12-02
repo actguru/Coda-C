@@ -191,7 +191,6 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 	#define ei else if
 	#define $(sig,...) OBind1_2M(class,sig)(class self,##__VA_ARGS__)
 	#define _$(sig,...) OBind1_2M(class,sig)(self,##__VA_ARGS__)
-	#define _$2(sig,...) OBind1_2M(class,sig)(self,__VA_ARGS__)
 	#define _ self->
 #endif
 
@@ -319,22 +318,22 @@ void clean_C(const void *vp);
 $RETNONZERO pointer allocC(size_t size);
 void freeC(pointer address);
 $DEPRECATED pointer alocC(int4 size);
-void Array_removeBlock(Array self,int dix,int count);
-void Array_takeBlock(Array self,int index,int count,pointer block);
+bool Array_removeBlock(Array self,int dix,int count);
+bool Array_takeBlock(Array self,int index,int count,pointer block);
 int Array_get_count(Array self);
 #define Array_count Array_get_count
 Obj Array_subInt(Array self,int ix);
 pointer Array_rawAddress(Array self);
 Array Array_NewBlock(Array proto,int count,pointer block);
-void Array_insertBlock(Array self,int index,int count,pointer block);
-Obj Array_insertAt(Array self,int index,Obj obj);
-void Array_removeAt(Array self,int dix);
-Obj Array_addObject(Array self,Obj obj);
-void Array_takeObject(Array self,Obj $CONSUMED obj);
+bool Array_insertBlock(Array self,int index,int count,pointer block);
+bool Array_insertAt(Array self,int index,Obj obj);
+bool Array_removeAt(Array self,int dix);
+bool Array_addObject(Array self,Obj obj);
+bool Array_takeObject(Array self,Obj $CONSUMED obj);
 bool Array_removeLast(Array self);
-Obj Array_replaceAt(Array self,int ix,Obj obj);
+bool Array_replaceAt(Array self,int ix,Obj obj);
 int Array_removeObject(Array self,Obj object);
-void Array_removeAll(Array self);
+bool Array_removeAll(Array self);
 void Array_set_name(Array self,char* name);
 Char Array_get_name(Array self);
 #define Array_name Array_get_name
@@ -368,10 +367,6 @@ void Dictionary_auto(Dictionary dict);
 int4 Dictionary_autoDisable(Dictionary dict,bool disable);
 void Dictionary_hash_default(Dictionary dict);
 void Dictionary_hash(Dictionary dict,uint32_t (*hasher)(const char *string));
-void Dictionary_hash_build(Dictionary dict);
-bool DictHash_keyobj(Dictionary dict,char *key,pointer obj);
-bool DictHash_keydel(Dictionary dict,char *key);
-Obj DictHash_obj4key(Dictionary dict,char *key);
 Keyword Dictionary_scan(Dictionary dict);
 Keyword Dictionary_next(Keyword element);
 Keyword Dictionary_keywordSub(Dictionary dict,int index);
@@ -396,7 +391,6 @@ int4 Memory_count(Obj obj);
 CodaCLASS* Memory_reclass(Obj obj,CodaCLASS *clas);
 int Memory_align(int pow2);
 Obj Memory_newO(Obj obj,int nel);
-struct CodaStructMeta_ *Memory_metanext(struct CodaStructMeta_ *meta);
 CodaCLASS* baseClass(CodaCLASS* clas);
 Obj Memory_objectToClass(Obj obj,CodaCLASS* newClass);
 Obj Memory_superObject(Obj obj);
