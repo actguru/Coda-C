@@ -1,0 +1,668 @@
+# Coda-C reference entries.  Signatures come from coda-c.h; see the header of mangen.py for the format.
+# Markup: {param}  [Type]  func()  NULL  `literal`
+
+@Memory_alocO
+names: Memory_alocO alocO Memory_alocO_max
+group: Memory
+summary: create a zeroed object of a given size with no class
+see: allocC Memory_free Memory_size
+description:
+  Memory_alocO() creates an object with {size} bytes of storage, filled with zeros. The object belongs to the class [Void] and has a retain count of 1. alocO() is a macro for it.
+
+  Memory_alocO_max() returns the largest size of one object, 16,777,215 bytes. The limit applies to newO() and newOC() as well.
+
+  For larger blocks, or memory that need not be an object, use allocC().
+returns:
+  The new object. The caller must release it with freeO().
+errors:
+  The program aborts with a message if {size} is negative or larger than Memory_alocO_max(), or if memory cannot be allocated.
+example:
+  Obj o=alocO(5);
+  printf("%d %d\n",sizeO(o),((char *)o)[4]);
+  freeO(o);
+expect:
+  5 0
+
+@Memory_free
+names: Memory_free freeO
+group: Memory
+summary: release a reference to an object
+see: Memory_keep Memory_alocO
+description:
+  Gives up one reference to {obj}. When the last reference is released the object's destructor runs, its memory is zeroed and freed. {obj} may be NULL, a string constant made with Os(), or an object already at a retain count of 0, in which case nothing happens.
+
+  freeO() is a macro for Memory_free(). An object declared with cleanO is released at the end of its scope without a call.
+errors:
+  Releasing an object more times than it was retained is a bug the library cannot always detect. Build with the sanitizers to find it.
+example:
+  Array a=newO(Array);
+  Obj s=Char_Value("hello");
+  Array_add(a,s);        /* the array keeps its own reference */
+  freeO(s);              /* give up ours; the array still holds the string */
+  printf("%s\n",(char *)Array_sub(a,0));
+  freeO(a);              /* destroys the array, which releases the string */
+expect:
+  hello
+
+@Memory_keep
+names: Memory_keep keepO
+group: Memory
+summary: add a reference to an object
+see: Memory_free
+description:
+  Adds one reference to {obj}, so that it stays alive until it has been released once more by freeO(). {obj} may be NULL or a string constant made with Os(), and both are returned unchanged.
+returns:
+  {obj}, so a call can be used in an expression such as a return statement.
+notes:
+  The retain count has 16 bits. After 65,535 references an object stops counting: it is never freed, and keepO() and freeO() leave it alone.
+example:
+  Obj s=Char_Value("x");
+  Obj t=keepO(s);
+  printf("%d\n",countO(s));
+  freeO(t); freeO(s);
+expect:
+  2
+
+@Memory_size
+names: Memory_size sizeO
+group: Memory
+summary: size in bytes of an object's storage
+see: Memory_alocO
+description:
+  Returns the number of bytes of storage {obj} has. For a string constant made with Os() it is the string length plus one.
+returns:
+  The size in bytes, or 0 if {obj} is NULL.
+example:
+  cleanO Char s=Char_Value("abc");
+  printf("%d %d\n",sizeO(s),sizeO(Os("abc")));
+expect:
+  4 4
+
+@allocC
+group: Memory
+summary: allocate zeroed plain memory
+see: freeC Memory_alocO outside:calloc(3)
+description:
+  Returns {size} bytes of zeroed memory from calloc(), with no object header and no retain count. Release it with freeC(). Use it for blocks larger than an object may be or that need not be an object.
+errors:
+  The program aborts with a message if the memory cannot be allocated, so the result is never NULL.
+example:
+  char *p=allocC(64);
+  printf("%d\n",p[63]);
+  freeC(p);
+expect:
+  0
+
+@freeC
+group: Memory
+summary: release plain memory from allocC
+see: allocC outside:free(3)
+description:
+  Releases memory obtained from allocC(). {address} may be NULL. Do not pass objects to it; use freeO() for those.
+example:
+  freeC(NULL);
+
+@Array_get_count
+names: Array_get_count Array_count
+group: Array
+summary: number of elements in an array
+see: Array_addObject Array_subInt
+description:
+  Returns how many elements {self} holds. Array_count() is a macro for Array_get_count().
+returns:
+  The element count, or 0 if {self} is NULL.
+example:
+  cleanO Array a=newO(Array);
+  Array_add(a,Os("x"));
+  Array_add(a,Os("y"));
+  printf("%d %d\n",Array_count(a),Array_count(NULL));
+expect:
+  2 0
+
+@Array_addObject
+names: Array_addObject Array_add
+group: Array
+summary: add an object to the end of an array
+see: Array_takeObject Array_insertAt Array_subInt Memory_free
+description:
+  Appends {obj} to {self}. The array keeps its own reference, so the caller still owns its reference and must release it. To hand the caller's reference to the array instead, use Array_takeObject(). Array_add() is a macro for Array_addObject().
+returns:
+  true. Appending cannot fail.
+example:
+  cleanO Array a=newO(Array);
+  cleanO Char s=Char_Value("one");
+  Array_add(a,s);
+  printf("%d %d\n",Array_count(a),countO(s));
+expect:
+  1 2
+
+@Array_takeObject
+names: Array_takeObject Array_take
+group: Array
+summary: give an object to an array
+see: Array_addObject Char_Value
+description:
+  Appends {obj} to {self} and takes over the caller's reference to it, so the caller must not release it. It is the usual way to add a newly created object. Array_take() is a macro for Array_takeObject().
+returns:
+  true. Appending cannot fail.
+example:
+  cleanO Array a=newO(Array);
+  Array_take(a,Char_Value("two"));
+  printf("%s %d\n",(char *)Array_sub(a,0),countO(Array_sub(a,0)));
+expect:
+  two 1
+
+@Array_subInt
+names: Array_subInt Array_sub
+group: Array
+summary: get an element of an array
+see: Array_get_count Array_addObject
+description:
+  Returns the element at index {ix}, counting from 0. The caller does not own the result; keepO() it to keep it past the life of the array. Array_sub() is a macro for Array_subInt().
+returns:
+  The element, or NULL if {ix} is negative or not less than the element count.
+example:
+  cleanO Array a=newO(Array);
+  Array_add(a,Os("x"));
+  printf("%s %p\n",(char *)Array_sub(a,0),Array_sub(a,1));
+expect:
+  x (nil)
+
+@Array_insertAt
+group: Array
+summary: insert an object into an array at an index
+see: Array_addObject Array_replaceAt Array_removeAt
+description:
+  Inserts {obj} into {self} so that it ends up at {index}, moving later elements up. The array keeps its own reference to {obj}. An {index} equal to the count appends. Inserting at either end is cheap.
+returns:
+  true on success. false if {index} is negative or above the count, in which case nothing changes and {obj} is not retained. Earlier builds aborted on a bad index.
+example:
+  cleanO Array a=newO(Array);
+  Array_add(a,Os("a"));
+  int ok1=Array_insertAt(a,0,Os("front"));
+  int ok2=Array_insertAt(a,9,Os("never"));
+  printf("%d %d %d %s\n",ok1,ok2,Array_count(a),(char *)Array_sub(a,0));
+expect:
+  1 0 2 front
+
+@Array_replaceAt
+group: Array
+summary: replace an element of an array
+see: Array_insertAt Array_removeAt
+description:
+  Replaces the element at {ix} with {obj}. The array retains {obj} and releases the old element.
+returns:
+  true on success. false if {ix} is not a valid index, in which case nothing changes and {obj} is not retained.
+example:
+  cleanO Array a=newO(Array);
+  Array_add(a,Os("old"));
+  int ok1=Array_replaceAt(a,0,Os("new"));
+  int ok2=Array_replaceAt(a,1,Os("never"));
+  printf("%d %d %s\n",ok1,ok2,(char *)Array_sub(a,0));
+expect:
+  1 0 new
+
+@Array_removeAt
+group: Array
+summary: remove an element of an array
+see: Array_insertAt Array_removeLast Array_removeBlock
+description:
+  Removes the element at {dix} and releases it. Later elements move down.
+returns:
+  true on success. false if {dix} is not a valid index, in which case nothing changes.
+example:
+  cleanO Array a=newO(Array);
+  Array_add(a,Os("a")); Array_add(a,Os("b"));
+  int ok1=Array_removeAt(a,0);
+  int ok2=Array_removeAt(a,5);
+  printf("%d %d %d %s\n",ok1,ok2,Array_count(a),(char *)Array_sub(a,0));
+expect:
+  1 0 1 b
+
+@Array_removeLast
+group: Array
+summary: remove the last element of an array
+see: Array_removeAt Array_removeAll
+description:
+  Removes the last element of {self} and releases it.
+returns:
+  true on success, false if the array is empty.
+example:
+  cleanO Array a=newO(Array);
+  Array_add(a,Os("a"));
+  int ok1=Array_removeLast(a);
+  int ok2=Array_removeLast(a);
+  printf("%d %d\n",ok1,ok2);
+expect:
+  1 0
+
+@Array_removeAll
+group: Array
+summary: remove every element of an array
+see: Array_removeLast Array_removeBlock
+description:
+  Removes all elements of {self}, releasing each one from the last to the first. It works on arrays of any size.
+returns:
+  true if elements were removed, false if the array was already empty.
+example:
+  cleanO Array a=newO(Array);
+  Array_add(a,Os("a")); Array_add(a,Os("b"));
+  int ok1=Array_removeAll(a);
+  int ok2=Array_removeAll(a);
+  printf("%d %d %d\n",ok1,ok2,Array_count(a));
+expect:
+  1 0 0
+
+@Array_removeObject
+group: Array
+summary: remove every occurrence of an object from an array
+see: Array_removeAt Memory_free
+description:
+  Removes every element of {self} that is {object}, compared by address, and releases each one.
+returns:
+  The number of elements removed.
+example:
+  cleanO Array a=newO(Array);
+  cleanO Char s=Char_Value("same");
+  Array_add(a,s); Array_add(a,Os("other")); Array_add(a,s);
+  int removed=Array_removeObject(a,s);
+  printf("%d %d\n",removed,Array_count(a));
+expect:
+  2 1
+
+@Array_removeBlock
+group: Array
+summary: remove a run of elements from an array
+see: Array_removeAt Array_removeAll Array_insertBlock
+description:
+  Removes {count} elements starting at {dix} and releases them, last to first.
+returns:
+  true on success. false if {count} is less than 1 or the range does not lie inside the array, in which case nothing changes.
+example:
+  cleanO Array a=newO(Array);
+  for(int j=0;j<5;++j) Array_add(a,Os("x"));
+  int ok1=Array_removeBlock(a,1,3);
+  int ok2=Array_removeBlock(a,0,5);
+  printf("%d %d %d\n",ok1,ok2,Array_count(a));
+expect:
+  1 0 2
+
+@Array_insertBlock
+names: Array_insertBlock Array_takeBlock
+group: Array
+summary: insert several elements into an array at once
+see: Array_insertAt Array_removeBlock
+description:
+  Inserts the first {count} pointers of {block} into {self} at {index}. Array_insertBlock() retains each element. Array_takeBlock() takes over the caller's references instead, so the caller must not release them.
+returns:
+  true on success. false if {count} is less than 1 or {index} is negative or above the count, in which case nothing changes and nothing is retained.
+example:
+  cleanO Array a=newO(Array);
+  Array_add(a,Os("end"));
+  pointer block[2]={Os("p"),Os("q")};
+  int ok1=Array_insertBlock(a,0,2,block);
+  int ok2=Array_insertBlock(a,9,2,block);
+  printf("%d %d %d %s\n",ok1,ok2,Array_count(a),(char *)Array_sub(a,1));
+expect:
+  1 0 3 q
+
+@Array_Join
+group: Array
+summary: combine the Char elements of an array into one string
+see: Array_takeObject Char_Value outside:strlen(3)
+description:
+  Creates a new string by copying the [Char] elements of {array} in order, with {delimiter} inserted between neighbors. The length of each element is found with strlen().
+
+  Elements that are not [Char] objects are skipped and add no delimiter. String constants made with Os() count as [Char]. A NULL {delimiter} is the same as an empty string.
+returns:
+  A new [Char] that the caller must release with freeO(). An array with no [Char] elements gives an empty string, and a NULL {array} gives NULL.
+example:
+  cleanO Array a=newO(Array);
+  Array_add(a,Os("one"));
+  Array_take(a,Char_Value("two"));
+  cleanO Char s=Array_Join(a,"+");
+  printf("%s\n",s);
+expect:
+  one+two
+
+@Char_Value
+group: Char
+summary: create a string object from a C string
+see: Memory_free Array_Join
+description:
+  Creates a new [Char] holding a copy of {string}. The result is an ordinary object: it has a class, a retain count of 1, and it can be passed to printf() as a char pointer.
+returns:
+  A new [Char] that the caller must release with freeO().
+example:
+  cleanO Char s=Char_Value("hello");
+  printf("%s %d\n",s,sizeO(s));
+expect:
+  hello 6
+
+@Dictionary_setKey
+names: Dictionary_setKey Dict_set
+group: Dictionary
+summary: set the value of a key
+see: Dictionary_takeKey Dictionary_subKey Dictionary_removeKey
+description:
+  Sets {key} to {obj} in {self}. The key string is copied, and the dictionary keeps its own reference to {obj}, so the caller still owns its reference and must release it. Use Dictionary_takeKey() to hand the caller's reference over instead.
+
+  If the key already exists its old value is released and replaced. A NULL {obj} removes the key. Dict_set() is a macro for Dictionary_setKey().
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  cleanO Char v=Char_Value("red");
+  Dictionary_setKey(d,"color",v);
+  Dictionary_setKey(d,"color",Os("blue"));      /* replaces, and releases "red" */
+  printf("%s %d %d\n",(char *)Dictionary_subKey(d,"color"),Dictionary_count(d),countO(v));
+expect:
+  blue 1 1
+
+@Dictionary_takeKey
+names: Dictionary_takeKey Dict_take
+group: Dictionary
+summary: give an object to a dictionary under a key
+see: Dictionary_setKey Char_Value
+description:
+  As Dictionary_setKey(), but the dictionary takes over the caller's reference to {obj}, so the caller must not release it. It is the usual way to store a newly created object. Dict_take() is a macro for Dictionary_takeKey().
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  Dictionary_takeKey(d,"name",Char_Value("Ada"));
+  Obj v=Dictionary_subKey(d,"name");
+  printf("%s %d\n",(char *)v,countO(v));
+expect:
+  Ada 1
+
+@Dictionary_subKey
+names: Dictionary_subKey Dict_sub
+group: Dictionary
+summary: get the value of a key
+see: Dictionary_setKey Dictionary_removeKey
+description:
+  Looks up {key} in {self}. The caller does not own the result; keepO() it to keep it past the life of the dictionary or the next change to that key. Dict_sub() is a macro for Dictionary_subKey().
+returns:
+  The value, or NULL if the key is not present.
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  Dictionary_setKey(d,"a",Os("one"));
+  printf("%s %p\n",(char *)Dictionary_subKey(d,"a"),Dictionary_subKey(d,"b"));
+expect:
+  one (nil)
+
+@Dictionary_removeKey
+group: Dictionary
+summary: remove a key from a dictionary
+see: Dictionary_removeObject Dictionary_setKey
+description:
+  Removes {key} from {self} and releases its value.
+returns:
+  true if the key was present, false if it was not.
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  Dictionary_setKey(d,"a",Os("x"));
+  int first=Dictionary_removeKey(d,"a");
+  int second=Dictionary_removeKey(d,"a");
+  printf("%d %d %d\n",first,second,Dictionary_count(d));
+expect:
+  1 0 0
+
+@Dictionary_removeObject
+group: Dictionary
+summary: remove every key that holds a given object
+see: Dictionary_removeKey
+description:
+  Removes every key of {self} whose value is {obj}, compared by address, and releases those values.
+returns:
+  The number of keys removed.
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  cleanO Char v=Char_Value("same");
+  Dictionary_setKey(d,"a",v);
+  Dictionary_setKey(d,"b",v);
+  Dictionary_setKey(d,"c",Os("other"));
+  int removed=Dictionary_removeObject(d,v);
+  printf("%d %d\n",removed,Dictionary_count(d));
+expect:
+  2 1
+
+@Dictionary_get_count
+names: Dictionary_get_count Dictionary_count
+group: Dictionary
+summary: number of keys in a dictionary
+see: Dictionary_setKey
+description:
+  Returns how many keys {self} holds. Dictionary_count() is a macro for Dictionary_get_count().
+returns:
+  The number of keys, or 0 if {self} is NULL.
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  Dictionary_setKey(d,"a",Os("x"));
+  printf("%d %d\n",Dictionary_count(d),Dictionary_count(NULL));
+expect:
+  1 0
+
+@Dictionary_AllKeys
+group: Dictionary
+summary: list the keys of a dictionary
+see: Dictionary_scan Dictionary_get_count
+description:
+  Returns the keys of {self} as an array of string pointers, in the order they were added. The strings belong to the dictionary and are valid until the key is removed or the dictionary changes.
+returns:
+  A new [Pointer] that the caller must release with freeO(), or NULL if the dictionary is empty.
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  Dictionary_setKey(d,"first",Os("1"));
+  Dictionary_setKey(d,"second",Os("2"));
+  cleanO Pointer keys=Dictionary_AllKeys(d);
+  char **k=(char **)keys;
+  printf("%s %s\n",k[0],k[1]);
+expect:
+  first second
+
+@Dictionary_scan
+group: Dictionary
+summary: start walking the entries of a dictionary
+see: Dictionary_next Dictionary_keywordSub Dictionary_AllKeys
+description:
+  Returns the newest entry of {dict}. Together with Dictionary_next() it walks all entries from newest to oldest. Each entry is a [Keyword] with the members word (the key) and item (the value). Use them only to read, and do not add or remove keys while walking.
+returns:
+  The newest entry, or NULL if the dictionary is empty. The order is the same whether or not the dictionary has built a hash index.
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  Dictionary_setKey(d,"a",Os("1"));
+  Dictionary_setKey(d,"b",Os("2"));
+  for(Keyword k=Dictionary_scan(d);k;k=Dictionary_next(k))
+      printf("%s=%s ",k->word,(char *)k->item);
+  printf("\n");
+expect:
+  b=2 a=1 
+
+@Dictionary_next
+group: Dictionary
+summary: the next entry in a dictionary walk
+see: Dictionary_scan
+description:
+  Returns the entry that follows {element}, which came from Dictionary_scan() or an earlier call to Dictionary_next().
+returns:
+  The next, older entry, or NULL after the last one.
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  Dictionary_setKey(d,"a",Os("1"));
+  Keyword k=Dictionary_scan(d);
+  printf("%s %p\n",k->word,Dictionary_next(k));
+expect:
+  a (nil)
+
+@Dictionary_keywordSub
+group: Dictionary
+summary: get an entry of a dictionary by position
+see: Dictionary_scan
+description:
+  Returns the {index}th entry in scan order, counting from 0 at the newest. Finding it takes time proportional to {index}, so use Dictionary_scan() to visit every entry.
+returns:
+  The entry, or NULL if {index} is out of range.
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  Dictionary_setKey(d,"a",Os("1"));
+  Dictionary_setKey(d,"b",Os("2"));
+  printf("%s %s %p\n",Dictionary_keywordSub(d,0)->word,Dictionary_keywordSub(d,1)->word,Dictionary_keywordSub(d,2));
+expect:
+  b a (nil)
+
+@Dictionary_set_name
+group: Dictionary
+summary: give a dictionary a name for diagnostics
+see: Dictionary_get_name Dictionary_Diag
+description:
+  Sets an optional name for {self}, which appears in messages and in Dictionary_Diag(). The name is copied. A NULL or empty {name} clears it.
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  Dictionary_set_name(d,"settings");
+  cleanO Char n=keepO(Dictionary_get_name(d));
+  printf("%s\n",n);
+expect:
+  settings
+
+@Dictionary_get_name
+names: Dictionary_get_name Dictionary_name
+group: Dictionary
+summary: the name of a dictionary
+see: Dictionary_set_name
+description:
+  Returns the name set with Dictionary_set_name(). Dictionary_name() is a macro for Dictionary_get_name().
+returns:
+  The name, which belongs to the dictionary, or NULL if it has none.
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  printf("%p\n",Dictionary_name(d));
+expect:
+  (nil)
+
+@Dictionary_auto
+group: Dictionary
+summary: build a hash index if the dictionary is large enough
+see: Dictionary_autoDisable Dictionary_hash_default
+description:
+  A dictionary starts as a list and builds a hash index by itself when it reaches 32 keys. Dictionary_auto() performs that check on {dict} now. You rarely need to call it.
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  for(int j=0;j<40;++j) { char k[16]; sprintf(k,"k%d",j); Dictionary_setKey(d,k,Os("x")); }
+  Dictionary_auto(d);
+  printf("%s\n",(char *)Dictionary_subKey(d,"k39"));
+expect:
+  x
+
+@Dictionary_autoDisable
+group: Dictionary
+summary: stop or allow the automatic switch to hashing
+see: Dictionary_auto Dictionary_hash
+description:
+  Stops {dict} from building a hash index by itself when {disable} is true, and allows it again when {disable} is false. A dictionary kept as a list is correct but slower for large key counts.
+returns:
+  The key count at which the index is built automatically, 32.
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  printf("%d\n",Dictionary_autoDisable(d,true));
+expect:
+  32
+
+@Dictionary_hash
+group: Dictionary
+summary: hash a dictionary with your own hash function
+see: Dictionary_hash_default Dictionary_autoDisable
+description:
+  Builds a hash index for {dict} now, using {hasher} to hash key strings. The hasher must return the same value for equal strings. Keys that hash to the same value are handled correctly, only slower. A NULL {hasher} drops the index and returns to a plain list; combine it with Dictionary_autoDisable() to keep it off.
+example:
+  static uint32_t sum(const char *s) { uint32_t h=0; while(*s) h+=(unsigned char)*s++; return h; }
+  int main(void) {
+      cleanO Dictionary d=newO(Dictionary);
+      for(int j=0;j<40;++j) { char k[16]; sprintf(k,"k%d",j); Dictionary_setKey(d,k,Os("x")); }
+      Dictionary_hash(d,sum);
+      printf("%s %d\n",(char *)Dictionary_subKey(d,"k7"),Dictionary_count(d));
+      return 0;
+      }
+expect:
+  x 40
+
+@Dictionary_hash_default
+group: Dictionary
+summary: hash a dictionary with the built-in hash function
+see: Dictionary_hash Dictionary_auto
+description:
+  Builds a hash index for {dict} now, using the library's default hash. The default is FNV-1a followed by a final mixing step.
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  Dictionary_setKey(d,"a",Os("1"));
+  Dictionary_hash_default(d);
+  printf("%s\n",(char *)Dictionary_subKey(d,"a"));
+expect:
+  1
+
+@Dictionary_Diag
+group: Dictionary
+summary: describe the internal state of a dictionary
+see: Dictionary_set_name
+description:
+  Returns a text description of {dict}: its name, key count and hash index statistics, including the longest probe chain. It is meant for tests and tuning.
+returns:
+  A new [Char] that the caller must release with freeO().
+example:
+  cleanO Dictionary d=newO(Dictionary);
+  Dictionary_setKey(d,"a",Os("1"));
+  cleanO Char info=Dictionary_Diag(d);
+  printf("%d\n",info!=NULL && strlen(info)>0);
+expect:
+  1
+
+@Keyword_Value
+group: Keyword
+summary: create a standalone keyword object
+see: Keyword_TakeItem Keyword_get_item
+description:
+  Creates a [Keyword] holding a copy of {word} and a reference to {item}. The keyword keeps its own reference, so the caller still owns its reference to {item}.
+returns:
+  A new [Keyword] that the caller must release with freeO(). Releasing it releases the item.
+example:
+  cleanO Keyword k=Keyword_Value("size",Os("big"));
+  printf("%s=%s\n",k->word,(char *)Keyword_get_item(k));
+expect:
+  size=big
+
+@Keyword_TakeItem
+group: Keyword
+summary: create a keyword object that takes over an item
+see: Keyword_Value
+description:
+  As Keyword_Value(), but the keyword takes over the caller's reference to {item}, so the caller must not release it.
+returns:
+  A new [Keyword] that the caller must release with freeO().
+example:
+  cleanO Keyword k=Keyword_TakeItem("name",Char_Value("Ada"));
+  printf("%s %d\n",(char *)Keyword_get_item(k),countO(Keyword_get_item(k)));
+expect:
+  Ada 1
+
+@Keyword_set_item
+group: Keyword
+summary: set the item of a keyword
+see: Keyword_get_item Keyword_Value
+description:
+  Replaces the item of {self} with {object}. The keyword keeps its own reference to the new item and releases the old one.
+example:
+  cleanO Keyword k=Keyword_Value("a",Os("old"));
+  Keyword_set_item(k,Os("new"));
+  printf("%s\n",(char *)Keyword_get_item(k));
+expect:
+  new
+
+@Keyword_get_item
+names: Keyword_get_item Keyword_item
+group: Keyword
+summary: the item of a keyword
+see: Keyword_set_item
+description:
+  Returns the item of {self}. The caller does not own the result. Keyword_item() is a macro for Keyword_get_item().
+example:
+  cleanO Keyword k=Keyword_Value("a",Os("v"));
+  printf("%s\n",(char *)Keyword_item(k));
+expect:
+  v
