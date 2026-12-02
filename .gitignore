@@ -53,3 +53,16 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# Coda-C build output
+/coda-h
+/coda-c.pc
+/test/build/
+/man/build/
+
+# Editors and operating systems
+.DS_Store
+*.swp
+*~
+.vscode/
+.idea/
