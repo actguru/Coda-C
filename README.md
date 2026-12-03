@@ -3,8 +3,21 @@ Object Oriented Programming in C
 
 ## ⭐️ The Coda-C Library ⭐️
 
+## ➖️ The Coda-C Library ➖️
+
 This library provides the tools to write OOP directly in C, without any pre-processing.
-A command line tool for header generation is included assist with constructing headers.
+A command line tool for header generation, `coda-h`, is included.
+
+```c
+#include <coda-c.h>
+
+int main() {
+	cleanO Array names=newO(Array);          // freed automatically at end of scope
+	Array_take(names,Char_Value("Ada"));     // the array owns the new string
+	Array_add(names,Os("Linus"));            // a string constant, nothing to free
+	printf("%d names, first is %s\n",Array_count(names),(char *)Array_sub(names,0));
+	}
+```
 
 ## 🔵 Features:
 
@@ -13,25 +26,34 @@ A command line tool for header generation is included assist with constructing h
 * Virtual functions obj_ & super_
 * String constant objects Os("string")
 * Header Generator included: $ coda-h
-* Includes usage information in PDF format.
+
+## 📖 Documentation
+
+* [docs/](docs/README.md): usage guide, API reference, object model, limits, testing, examples
+* Man pages: `man 3coda-c Array_Join` after installing, and `man coda-h`
+* PDF guides: `Coda-C.pdf`, `Coda-C_MAN.pdf`
 
 ## 🟤 Requirements
 
-* gcc or clang
+* gcc or clang supporting `-std=gnu17`
 
 ## 🟢 Building
 
-You need a modern C compiler supporting '-std=gnu17'. A Makefile is provided to install the dynamic library, header, and 'coda-h' in /usr/local or /usr for Linux.
-Note:  For Linux, "sudo ldconfig" should be run after "sudo make install".
-Note:  Windows is not officially supported.
+`make` builds the library and `coda-h`. `make install` installs them, the header and the man pages in /usr/local (macOS) or /usr (Linux). On Linux run `sudo ldconfig` after `sudo make install`.
+`make test` runs the test suite under the address and undefined-behavior sanitizers.
+Windows is not officially supported.
 
 ## 🟣 Examples
 
-Compile examples with "cc FILE.c -lcoda-c" after installing the library.
+Compile the programs in `examples/` with `cc -std=gnu17 FILE.c -lcoda-c` after installing the library.
 
 ## 🟣 Limits
 
-* Objects are limited to 8 Meg
-* Retain counts are limited to 64K
+* Objects are limited to 16 MB (16,777,215 bytes)
+* Retain counts are limited to 65,535; past that an object is never freed (it leaks, it does not crash)
 * Plain C strings are not objects, use Os("string") instead
+* Most misuse aborts with a message. A bad array index returns `false`.
 
+## License
+
+AGPL-3.0-or-later. See `LICENSE`.
