@@ -18,6 +18,8 @@ Entry format (entries.txt):
   names: Name alias1 alias2     optional, other names documented on the same page (macros)
   group: Array                  section of REFERENCE.md
   summary: one line             the .Nd line
+  usage:                        optional, for macros that have no function declaration: one call per line,
+                                like  name(arg, arg, ...)  (replaces the signatures taken from the header)
   see: other Names (outside:strlen(3))
   description:                  indented block; a blank line starts a new paragraph
   returns: / errors: / notes:   indented blocks, same rules
@@ -27,7 +29,7 @@ Markup inside blocks:  {param}  [Type]  func()  NULL  `literal`
 """
 import argparse, datetime, os, re, subprocess, sys, tempfile, textwrap
 
-OUTSIDE = {"strlen(3)", "calloc(3)", "free(3)"}   # outside pages that "see:" may name
+OUTSIDE = {"strlen(3)", "calloc(3)", "free(3)", "memcpy(3)", "memset(3)", "memcmp(3)", "bzero(3)", "strcpy(3)", "strcmp(3)", "printf(3)", "sizeof(3)"}   # outside pages that "see:" may name
 
 def die(msg):
     sys.exit("mangen: " + msg)
@@ -99,7 +101,7 @@ def parse_entries(path):
         elif k == "group": cur.group = v
         elif k == "summary": cur.summary = v
         elif k == "see": cur.see = v.split()
-        elif k in ("description", "returns", "errors", "notes", "example", "expect"):
+        elif k in ("usage", "description", "returns", "errors", "notes", "example", "expect"):
             cur.blocks[k] = []; key = k
             if v: cur.blocks[k].append(v)
             continue
@@ -162,6 +164,26 @@ def to_md(par):
 # ------------------------------------------------------------------ rendering
 def synopsis(header, e):
     """[(ret, name, params)] for the entry's names, signatures from the header."""
+    if "usage" in e.blocks:      # macros with no declaration to copy; declared names in "names:" are added after
+        out, shown = [], set()
+        for line in e.blocks["usage"]:
+            u = re.match(r"(\w+)\((.*)\)$", line.strip())
+            first = re.match(r"\w+", line.strip())
+            if not first: die("%s: cannot read usage line %r" % (e.name, line))
+            nm = first.group(0)
+            if not has_define(header, nm) and not find_decl(header, nm):
+                die("%s: %s is neither #defined nor declared in the header" % (e.name, nm))
+            shown.add(nm)
+            if u: out.append(("", nm, [p.strip() for p in u.group(2).split(",")]))
+            else: out.append(("", None, line.strip()))          # a literal line, such as: cleanO Obj x = ...;
+        d = find_decl(header, e.name)
+        for nm in e.names:
+            if nm in shown: continue
+            dd = find_decl(header, nm)
+            if dd: out.append((dd[0], nm, dd[1]))
+            elif d and has_define(header, nm): out.append((d[0], nm, d[1]))
+            elif not has_define(header, nm): die("%s: %s is neither declared nor #defined in the header" % (e.name, nm))
+        return out
     d = find_decl(header, e.name)
     if not d:
         die("%s: no declaration of %s(...) found in the header" % (e.name, e.name))
@@ -183,7 +205,9 @@ def render_man(e, sig, version, date):
         L.append(".Nm %s%s" % (nm, " ," if i < len(e.names) - 1 else ""))
     L += [".Nd " + e.summary, ".Sh LIBRARY", "coda-c", ".Sh SYNOPSIS", ".In coda-c.h"]
     for ret, nm, params in sig:
-        L.append(".Ft " + ret)
+        if nm is None:
+            L += [".Bd -literal -offset indent", params.replace("\\", "\\e"), ".Ed"]; continue
+        if ret: L.append(".Ft " + ret)
         L.append(".Fn %s %s" % (nm, " ".join('"%s"' % p if " " in p else p for p in params)))
     for title, key in (("DESCRIPTION", "description"), ("RETURN VALUES", "returns"),
                        ("ERRORS", "errors"), ("NOTES", "notes")):
@@ -212,7 +236,8 @@ def slug(names):
 def render_md_entry(e, sig, anchors):
     L = ["### %s" % ", ".join("`%s`" % n for n in e.names), "", e.summary[:1].upper() + e.summary[1:] + ".", "", "```c"]
     for ret, nm, params in sig:
-        L.append("%s %s(%s);" % (ret, nm, ", ".join(params)))
+        if nm is None: L.append(params); continue
+        L.append("%s%s(%s);" % (ret + " " if ret else "", nm, ", ".join(params)))
     L += ["```", ""]
     for title, key in (("", "description"), ("**Returns.** ", "returns"), ("**Errors.** ", "errors"), ("**Notes.** ", "notes")):
         if key in e.blocks:
@@ -235,7 +260,12 @@ def check_example(e, header_dir, lib_c):
     with tempfile.TemporaryDirectory() as d:
         src, exe = os.path.join(d, "ex.c"), os.path.join(d, "ex")
         open(src, "w").write(code)
-        r = subprocess.run(["gcc", "-std=gnu17", "-g", "-O1", "-fsanitize=address,undefined", "-I", header_dir,
+        cc = os.environ.get("CC", "gcc")
+        # clang's UBSan "function" check rejects virtual calls (function pointers cast to
+        # another type), so turn it off. gcc does not know the flag; "cc --version" tells them apart.
+        v = subprocess.run([cc, "--version"], capture_output=True, text=True).stdout
+        extra = ["-fno-sanitize=function"] if "clang" in v else []
+        r = subprocess.run([cc, "-std=gnu17", "-g", "-O1", "-fsanitize=address,undefined", *extra, "-I", header_dir,
                             src, lib_c, "-lm", "-o", exe], capture_output=True, text=True)
         if r.returncode:
             die("example for %s does not compile:\n%s" % (e.name, r.stderr))
@@ -247,11 +277,25 @@ def check_example(e, header_dir, lib_c):
             if r.stdout != want:
                 die("example for %s printed %r, expected %r" % (e.name, r.stdout, want))
 
+# ------------------------------------------------------------------ txtar
+# A txtar archive is plain text: a comment, then each file as a "-- name --" line followed by its
+# contents. It diffs and reviews like source. Unpack with awk (see man/Makefile), no python needed.
+def write_txtar(folder, prefix, path):
+    out = ["Coda-C man pages, generated by man/mangen.py from coda-c.h and man/entries.txt. Do not edit by hand.",
+           "Unpack with: make -C man install   (or split on the '-- name --' lines)."]
+    for f in sorted(os.listdir(folder)):
+        text = open(os.path.join(folder, f)).read()
+        if not text.endswith("\n"): text += "\n"
+        if re.search(r"^-- .* --$", text, re.M): die("%s contains a line that looks like a txtar marker" % f)
+        out.append("-- %s/%s --" % (prefix, f)); out.append(text.rstrip("\n"))
+    open(path, "w").write("\n".join(out) + "\n")
+
 # ------------------------------------------------------------------ main
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--header", required=True); ap.add_argument("--entries", required=True)
     ap.add_argument("--out", required=True); ap.add_argument("--check-examples", metavar="CODA_C_C")
+    ap.add_argument("--txtar", metavar="FILE", help="also write the man3 pages as a txtar archive")
     a = ap.parse_args()
     header, version = read_header(a.header)
     entries = parse_entries(a.entries)
@@ -285,6 +329,7 @@ def main():
     for g in sorted(groups):
         md += ["## " + g, ""] + groups[g]
     open(os.path.join(a.out, "REFERENCE.md"), "w").write("\n".join(md))
+    if a.txtar: write_txtar(os.path.join(a.out, "man3"), "man3", a.txtar)
     print("mangen: %d entries, %d pages, version %s%s" % (
         len(entries), sum(len(e.names) for e in entries), version,
         ", examples checked" if a.check_examples else ""))

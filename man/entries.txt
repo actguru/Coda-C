@@ -1,6 +1,119 @@
 # Coda-C reference entries.  Signatures come from coda-c.h; see the header of mangen.py for the format.
 # Markup: {param}  [Type]  func()  NULL  `literal`
 
+@obj_
+names: obj_ super_
+group: Classes
+usage:
+  obj_(SEL, object, ...)
+  super_(SEL, object, ...)
+summary: call a virtual function
+see: OResponds ORespond3 isa_ SubClassOk
+description:
+  obj_() calls the virtual function {SEL} on {object}. {SEL} is the name of a signature declared with OSig$(), and a class implements it with method$(). The call goes to the implementation in the class of {object}, or else in its nearest superclass that has one. The remaining arguments are passed on, and the value of the call is the value the function returns.
+
+  super_() is used inside a method to call the version of the same function in the superclass of the class being defined. It is for an override that wants to extend its parent's behavior rather than replace it. The class being defined is the one named by the current `class` macro, so super_() works only between the #define class and #undef class lines of that class.
+
+  OResponds() is a macro that takes the same {object} and {SEL}. It returns the function pointer if {object} implements {SEL}, or NULL if it does not, and never aborts.
+returns:
+  What the virtual function returns, with the type it was declared to return.
+errors:
+  The program aborts with a message naming the class and the function if the object, or for super_() its superclasses, do not implement {SEL}. An {object} of NULL is treated as an object of class [Void].
+notes:
+  The signature must be declared before the first use of {SEL}. A virtual function receives the object as its first argument, typed as the class that implements it, which for a subclass object may be an inner part of the whole object.
+example:
+  #include <coda-c.h>
+  typedef void OSig$(greet,char* name);
+
+  #define class Animal
+  CodaClassZerosC();
+  CodaClass(Animal,char,Root);
+  method$(void,greet,char* name) { printf("Hello, %s\n",name); }
+  #undef class
+
+  #define class Dog
+  CodaClassZerosC();
+  CodaClass(Dog,huge,Animal);
+  method$(void,greet,char* name) { super_(greet,self,name); printf("Woof\n"); }
+  SubClassOk();
+  #undef class
+
+  int main(void) {
+  	cleanO Obj a=newO(Animal);
+  	cleanO Obj d=newO(Dog);
+  	obj_(greet,a,"Ann");
+  	obj_(greet,d,"Bob");
+  	printf("%d %d\n",OResponds(d,greet)!=0,OResponds(a,Info)!=0);
+  	}
+expect:
+  Hello, Ann
+  Hello, Bob
+  Woof
+  1 1
+
+@isa_
+names: isa_ OisaClass
+group: Classes
+usage:
+  isa_(object, Class)
+  OisaClass(object, classobject)
+summary: test whether an object is of a class or inherits from it
+see: obj_ SubClassOk
+description:
+  isa_() is true if the class of {object} is {Class}, or if {Class} is one of its superclasses at any depth. {Class} is the bare name of the class, as in newO(). OisaClass() does the same with the class object that OClass() gives, for when the class is known only at run time.
+
+  It tests the class an object was created with. It does not look at which virtual functions the object implements. Use OResponds() for that.
+returns:
+  True or false. It never aborts.
+example:
+  #include <coda-c.h>
+  #define class Animal
+  CodaClassZerosC();
+  CodaClass(Animal,char,Root);
+  #undef class
+  #define class Dog
+  CodaClassZerosC();
+  CodaClass(Dog,huge,Animal);
+  SubClassOk();
+  #undef class
+  int main(void) {
+  	cleanO Obj a=newO(Animal);
+  	cleanO Obj d=newO(Dog);
+  	printf("%d %d %d %d\n",isa_(d,Animal),isa_(d,Dog),isa_(a,Dog),isa_(Os("x"),Char));
+  	}
+expect:
+  1 1 0 1
+
+@SubClassOk
+group: Classes
+usage:
+  SubClassOk()
+summary: check at compile time that a subclass is laid out correctly
+see: obj_ isa_
+description:
+  SubClassOk() is written once at the end of a subclass definition, after its CodaClass() line and before #undef class. It is a static assertion that the storage of the subclass is a multiple of the size of a pointer, 8 bytes on a 64-bit system. Each part of an object has a 16 byte header, and the next header stays aligned only when the part in front of it has a size that is a multiple of 8.
+
+  A class that is only a base, with no subclass of its own in front of it, may have any storage size, so SubClassOk() is not needed there.
+errors:
+  The compile fails with the message "subclass object wrong size?" if the storage size is not a multiple of 8. Choose a storage type of the right size, such as [huge], a pointer, or a struct padded to a multiple of 8.
+example:
+  #include <coda-c.h>
+  #define class Base
+  CodaClassZerosC();
+  CodaClass(Base,char,Root);   // a base class may have any size
+  #undef class
+  #define class Sub
+  CodaClassZerosC();
+  CodaClass(Sub,huge,Base);    // 8 bytes, so the check passes
+  SubClassOk();
+  #undef class
+  int main(void) {
+  	cleanO Obj s=newO(Sub);
+  	printf("%d\n",sizeO(s));
+  	}
+expect:
+  8
+
 @Memory_alocO
 names: Memory_alocO alocO Memory_alocO_max
 group: Memory
@@ -164,9 +277,9 @@ returns:
 example:
   cleanO Array a=newO(Array);
   Array_add(a,Os("x"));
-  printf("%s %p\n",(char *)Array_sub(a,0),Array_sub(a,1));
+  printf("%s %s\n",(char *)Array_sub(a,0),Array_sub(a,1)?"set":"NULL");
 expect:
-  x (nil)
+  x NULL
 
 @Array_insertAt
 group: Array
@@ -384,9 +497,9 @@ returns:
 example:
   cleanO Dictionary d=newO(Dictionary);
   Dictionary_setKey(d,"a",Os("one"));
-  printf("%s %p\n",(char *)Dictionary_subKey(d,"a"),Dictionary_subKey(d,"b"));
+  printf("%s %s\n",(char *)Dictionary_subKey(d,"a"),Dictionary_subKey(d,"b")?"set":"NULL");
 expect:
-  one (nil)
+  one NULL
 
 @Dictionary_removeKey
 group: Dictionary
@@ -488,9 +601,9 @@ example:
   cleanO Dictionary d=newO(Dictionary);
   Dictionary_setKey(d,"a",Os("1"));
   Keyword k=Dictionary_scan(d);
-  printf("%s %p\n",k->word,Dictionary_next(k));
+  printf("%s %s\n",k->word,Dictionary_next(k)?"set":"NULL");
 expect:
-  a (nil)
+  a NULL
 
 @Dictionary_keywordSub
 group: Dictionary
@@ -504,9 +617,9 @@ example:
   cleanO Dictionary d=newO(Dictionary);
   Dictionary_setKey(d,"a",Os("1"));
   Dictionary_setKey(d,"b",Os("2"));
-  printf("%s %s %p\n",Dictionary_keywordSub(d,0)->word,Dictionary_keywordSub(d,1)->word,Dictionary_keywordSub(d,2));
+  printf("%s %s %s\n",Dictionary_keywordSub(d,0)->word,Dictionary_keywordSub(d,1)->word,Dictionary_keywordSub(d,2)?"set":"NULL");
 expect:
-  b a (nil)
+  b a NULL
 
 @Dictionary_set_name
 group: Dictionary
@@ -533,9 +646,9 @@ returns:
   The name, which belongs to the dictionary, or NULL if it has none.
 example:
   cleanO Dictionary d=newO(Dictionary);
-  printf("%p\n",Dictionary_name(d));
+  printf("%s\n",Dictionary_name(d)?"set":"NULL");
 expect:
-  (nil)
+  NULL
 
 @Dictionary_auto
 group: Dictionary
@@ -666,3 +779,654 @@ example:
   printf("%s\n",(char *)Keyword_item(k));
 expect:
   v
+
+@newO
+names: newO newOC
+group: Memory
+usage:
+  newO(Class)
+  newOC(Class, count)
+summary: create a new object of a class
+see: Memory_newO Memory_free Memory_alocO cleanO
+description:
+  newO() creates a new object of {Class}, with its storage filled with zeros, and runs the class's constructor. {Class} is the bare class name. The new object has a retain count of 1.
+
+  newOC() creates an arrayed object holding {count} elements, or, for classes that keep their data in extra bytes of the object, {count} additional bytes. The element count of such an object is returned by the class's count function, for example Pointer_count().
+
+  Both are macros that call Memory_newO() with the class object.
+returns:
+  The new object. The caller must release it with freeO(), or declare it with cleanO.
+errors:
+  The program aborts with a message if the object would be larger than Memory_alocO_max() bytes or if memory cannot be allocated.
+example:
+  cleanO Array list=newO(Array);
+  cleanO Obj slots=newOC(Pointer,3);
+  printf("%d %d\n",Array_count(list),Pointer_count(slots));
+expect:
+  0 3
+
+@Memory_newO
+group: Memory
+summary: create a new object of the same class as a template
+see: newO Memory_free
+description:
+  Memory_newO() creates a new object of the same class as {obj}, with {nel} elements, or {nel} additional bytes for classes that keep their data in extra bytes. The template is often a class object, such as one found in Class_dictionary(). newO() and newOC() are macros that call it with the class object of a class name.
+returns:
+  The new object, with a retain count of 1. The caller must release it with freeO().
+errors:
+  The program aborts with a message if the object would be larger than Memory_alocO_max() bytes or if memory cannot be allocated.
+example:
+  cleanO Obj a=newO(Array);
+  cleanO Obj b=Memory_newO(a,1);
+  printf("%s %s\n",kindO(a),kindO(b));
+expect:
+  Array Array
+
+@cleanO
+names: cleanO Memory_clean
+group: Memory
+usage:
+  cleanO Type name = expression;
+summary: release an object variable when it goes out of scope
+see: freeC cleanC Memory_free
+description:
+  cleanO is an attribute for an object variable. When the variable goes out of scope the compiler calls Memory_clean(), which calls freeO() on it, so the reference is released on every path out of the block, including return and break. The variable is also made const, so it cannot be changed before it is released.
+
+  Memory_clean() is the helper function the attribute uses. It is not normally called directly. Releasing a variable that holds NULL does nothing.
+
+  Variables are released in the reverse of the order in which they were declared. To keep an object past the end of the scope, call keepO() on it first.
+notes:
+  Use cleanC for pointer variables from allocC().
+example:
+  huge before=Object_Counter;
+  {
+  	cleanO Array list=newO(Array);
+  	Array_add(list,Os("x"));
+  	printf("%d\n",Array_count(list));
+  }
+  printf("%d\n",(int)(Object_Counter-before));
+expect:
+  1
+  0
+
+@cleanC
+names: cleanC clean_C
+group: Memory
+usage:
+  cleanC pointer name = expression;
+summary: release a memory block when its variable goes out of scope
+see: allocC freeC cleanO
+description:
+  cleanC is an attribute for a pointer variable holding memory from allocC(). When the variable goes out of scope the compiler calls clean_C(), which calls freeC() on it. The variable is also made const, so it cannot be changed before it is released.
+
+  clean_C() is the helper function the attribute uses. It is not normally called directly.
+example:
+  cleanC pointer buf=allocC(16);
+  strcpy(buf,"coda");
+  printf("%s\n",(char *)buf);
+expect:
+  coda
+
+@Memory_count
+names: Memory_count countO
+group: Memory
+summary: get the retain count of an object
+see: Memory_keep Memory_free Memory_size
+description:
+  Memory_count() returns the retain count of {obj}. A new object has a count of 1, Memory_keep() adds one and Memory_free() takes one away. countO() is a macro for it.
+returns:
+  The retain count. A string constant made by Os() reports 0.
+example:
+  cleanO Obj o=newO(Array);
+  printf("%d ",countO(o));
+  keepO(o);
+  printf("%d ",countO(o));
+  freeO(o);
+  printf("%d %d\n",countO(o),countO(Os("x")));
+expect:
+  1 2 1 0
+
+@Memory_class
+names: Memory_class classO kindO
+group: Memory
+usage:
+  kindO(object)
+summary: get the class of an object
+see: isa_ obj_ Memory_count
+description:
+  Memory_class() returns the class record of {obj}, or the record of the class [Void] if {obj} is NULL. classO() is a macro for it. kindO() is a macro that gives the name of the class as a string.
+
+  The returned pointer belongs to the library and must not be freed.
+returns:
+  The class record, or for kindO() the class name.
+example:
+  cleanO Obj a=newO(Array);
+  printf("%s %s\n",kindO(a),kindO(Os("x")));
+expect:
+  Array ConstChar
+
+@Memory_superObject
+names: Memory_superObject Memory_spindle Memory_normalize superO spindleO normalO
+group: Memory
+usage:
+  superO(object)
+  spindleO(object, &Isa_Class)
+  normalO(object)
+summary: move between the parts of a subclassed object
+see: obj_ isa_ SubClassOk
+description:
+  An object of a subclass is made of one part for each class in its chain, each with its own header. The address of a part is a spindle address. The address that newO() returns, for the most derived class, is the normal address.
+
+  Memory_superObject() returns the spindle address of the next part, that of the superclass, or NULL for the last part. superO() is a macro for it.
+
+  Memory_spindle() returns the spindle address of the part that belongs to the class {newClass}, which is written &Isa_Class, or NULL if the object has no such part. spindleO() is a macro for it.
+
+  Memory_normalize() converts any spindle address back to the normal address of the object. normalO() is a macro for it. A virtual function receives the spindle address of the class that implements it, so use this when you need the whole object.
+returns:
+  An object address, or NULL.
+example:
+  #include <coda-c.h>
+  #define class Animal
+  CodaClassZerosC();
+  CodaClass(Animal,char,Root);
+  #undef class
+  #define class Dog
+  CodaClassZerosC();
+  CodaClass(Dog,huge,Animal);
+  SubClassOk();
+  #undef class
+  int main(void) {
+  	cleanO Obj d=newO(Dog);
+  	Obj part=superO(d);
+  	printf("%d %d %d\n",part!=0,normalO(part)==d,spindleO(d,&Isa_Animal)==part);
+  	printf("%d\n",superO(part)==0);
+  	}
+expect:
+  1 1 1
+  1
+
+@Root_get_count
+names: Root_get_count Pointer_count Root_count
+group: Memory
+summary: get the logical count of elements of an object
+see: newO Pointer_NewBlock Array_get_count
+description:
+  Root_get_count() returns the element count of an object, or the number of additional bytes for classes that keep their data in extra bytes. It is the count function of the class [Root], which most classes use. Pointer_count() and Root_count() are macros for it.
+
+  Classes such as Array and Dictionary have their own count functions, Array_count() and Dictionary_count().
+returns:
+  The count that was given to newOC(), or 1 for an object made with newO().
+example:
+  cleanO Obj p=newOC(Pointer,4);
+  cleanO Pointer one=Pointer_Value(Os("a"));
+  printf("%d %d\n",Pointer_count(p),Pointer_count(one));
+expect:
+  4 1
+
+@OResponds
+names: OResponds OHasSuper
+group: Classes
+usage:
+  OResponds(object, SEL)
+  OHasSuper(object, SEL)
+summary: test whether an object implements a virtual function
+see: obj_ ORespond3 isa_
+description:
+  OResponds() returns the function pointer if the class of {object}, or one of its superclasses, implements the virtual function {SEL}, and NULL if it does not. It never aborts, so it is the way to test before calling obj_().
+
+  OHasSuper() asks the same about the superclasses of the class being defined, which is whether super_() would find a function. It works only where the class macro is defined, between #define class and #undef class.
+returns:
+  The function pointer, or NULL.
+example:
+  #include <coda-c.h>
+  typedef void OSig$(greet,char* name);
+  #define class Animal
+  CodaClassZerosC();
+  CodaClass(Animal,char,Root);
+  method$(void,greet,char* name) { printf("Hello, %s\n",name); }
+  #undef class
+  #define class Dog
+  CodaClassZerosC();
+  CodaClass(Dog,huge,Animal);
+  method$(void,greet,char* name) { printf("super: %d\n",OHasSuper(self,greet)!=0); }
+  SubClassOk();
+  #undef class
+  int main(void) {
+  	cleanO Obj a=newO(Animal);
+  	cleanO Obj d=newO(Dog);
+  	printf("%d %d\n",OResponds(a,greet)!=0,OResponds(a,xmlTag)!=0);
+  	obj_(greet,d,"x");
+  	}
+expect:
+  1 0
+  super: 1
+
+@ORespond3
+group: Classes
+summary: find a virtual function and the object part it belongs to
+see: OResponds obj_ Signature_register
+description:
+  ORespond3() is the function behind obj_(), super_(), OResponds() and OHasSuper(). It looks for the function registered for the signature name {sel}, starting at the class of {obj}, and moves up the superclasses. If {superOf} is not NULL the search starts above that class.
+
+  If {spindle} is not NULL it receives the address of the part of the object that matches the class that implements the function, which is the first argument the function must be given. If {noDie} is 0 and {spindle} is not NULL, the program aborts when no function is found. If {noDie} is 2 the object address is returned instead of the function.
+returns:
+  The function pointer, or NULL if there is none and the program did not abort.
+errors:
+  The program aborts with a message that names the class and the function if no implementation is found, {spindle} is not NULL and {noDie} is 0.
+notes:
+  Programs normally use obj_(), super_() and OResponds() instead of calling this function.
+
+@Os
+group: Char
+usage:
+  Os("string")
+summary: make a string constant object
+see: Char_F Char_Value Memory_count
+description:
+  Os() turns a string literal into an object that can be passed where an object is expected, for example to Array_add(). The constant is built at compile time. It is not allocated, so retaining it or releasing it does nothing, and it has a retain count of 0.
+
+  Plain C strings are not objects. Use Os() for literals, and Char_Value() to copy a string that is not a literal. The argument must be a string literal.
+returns:
+  A string constant, of type [ConstChar]. sizeO() of the constant is the length of the string plus 1.
+example:
+  Obj s=Os("abc");
+  printf("%d %d %d\n",sizeO(s),countO(s),cs_length(s));
+expect:
+  4 0 3
+
+@Char_F
+group: Char
+summary: create a string with printf formatting
+see: Char_Value Os Msg_
+description:
+  Char_F() builds a new string from {cs} and the arguments that follow it, in the manner of printf(). The compiler checks the arguments against the format.
+
+  The result is limited to 4,095 characters. Longer output is cut off.
+returns:
+  A new string. The caller must release it with freeO().
+example:
+  cleanO Char s=Char_F("%s is %d",cs_length("coda")?"coda":"",4);
+  printf("%s\n",s);
+expect:
+  coda is 4
+
+@ToContainer
+group: Char
+summary: make a string that shows the contents of a container
+see: Array_Join Dictionary_Diag
+description:
+  ToContainer() is a diagnostic function that returns a string showing the contents of {container}, which may be an Array, a Dictionary or another object. It is meant for debugging. The string can become very long for a large container.
+returns:
+  A new string. The caller must release it with freeO().
+example:
+  cleanO Array a=newO(Array);
+  Array_add(a,Os("x"));
+  Array_add(a,Os("y"));
+  cleanO Char s=ToContainer(a);
+  printf("%s\n",s);
+expect:
+  (x, y)
+
+@setO
+names: setO setO_take
+group: Memory
+usage:
+  setO(variable, object)
+  setO_take(variable, object)
+summary: assign an object to a variable with retain and release
+see: Memory_keep Memory_free cleanO
+description:
+  setO() assigns {object} to {variable}. It retains {object}, releases the old value of {variable} and stores the new one, in that order, so assigning a variable to itself is safe. The assignment keeps the type checking of C.
+
+  setO_take() does the same without the retain. It is for a new object whose reference is handed over to the variable.
+example:
+  cleanO Array a=newO(Array);
+  Array b=0;
+  setO(b,a);
+  printf("%d ",countO(a));
+  freeO(b);
+  printf("%d\n",countO(a));
+  Char name=0;
+  setO_take(name,Char_Value("Ada"));
+  setO_take(name,Char_Value("Bob"));
+  printf("%s\n",name);
+  freeO(name);
+expect:
+  2 1
+  Bob
+
+@Array_NewBlock
+group: Array
+summary: create an array from a block of pointers
+see: Array_rawAddress Pointer_NewBlock Array_addObject
+description:
+  Array_NewBlock() creates a new array holding the {count} pointers of {block}. The pointers are copied, so the block stays yours. If the array class retains its elements, as Array does, each element is retained. A CArray does not retain them.
+
+  {proto} chooses the class of the new array, such as a class object for CArray. NULL gives an Array.
+returns:
+  The new array. The caller must release it with freeO().
+example:
+  pointer block[2]={Os("a"),Os("b")};
+  cleanO Array a=Array_NewBlock(0,2,block);
+  block[0]=Os("zz");
+  printf("%d %s\n",Array_count(a),(char *)Array_sub(a,0));
+expect:
+  2 a
+
+@Array_rawAddress
+group: Array
+summary: get the address of the pointers inside an array
+see: Array_NewBlock Array_get_count
+description:
+  Array_rawAddress() returns the location of the internal vector of elements, which can be read as an array of pointers, or sorted with qsort().
+
+  The address becomes invalid when the array is modified, so use it only until the next change.
+returns:
+  The address of the first element.
+example:
+  cleanO Array a=newO(Array);
+  Array_add(a,Os("x"));
+  Array_add(a,Os("y"));
+  Pointer v=Array_rawAddress(a);
+  printf("%s %s\n",(char *)v[0],(char *)v[1]);
+expect:
+  x y
+
+@Array_get_name
+names: Array_get_name Array_name
+group: Array
+summary: get the name of an array
+see: Array_set_name
+description:
+  Array_get_name() returns the name of {self}, or NULL if it has none. Array_name() is a macro for it. The name belongs to the array.
+returns:
+  The name, or NULL.
+example:
+  cleanO Array a=newO(Array);
+  printf("%d ",Array_name(a)==0);
+  Array_set_name(a,"people");
+  printf("%s\n",Array_name(a));
+expect:
+  1 people
+
+@Array_set_name
+group: Array
+summary: set the name of an array
+see: Array_get_name
+description:
+  Array_set_name() gives {self} a name that is a copy of {name}. The old name is released. If {name} is NULL or an empty string the array has no name.
+example:
+  cleanO Array a=newO(Array);
+  Array_set_name(a,"people");
+  Array_set_name(a,"");
+  printf("%d\n",Array_name(a)==0);
+expect:
+  1
+
+@Pointer_Value
+group: Pointer
+summary: create a Pointer object with one value
+see: Pointer_NewBlock Pointer_length Root_get_count
+description:
+  Pointer_Value() creates an object of the class [Pointer] that holds the single pointer {value}. The pointer is not retained.
+returns:
+  The new object. The caller must release it with freeO().
+example:
+  cleanO Pointer p=Pointer_Value(Os("x"));
+  printf("%d %s\n",Pointer_count(p),(char *)p[0]);
+expect:
+  1 x
+
+@Pointer_NewBlock
+group: Pointer
+summary: create a Pointer object from a block of pointers
+see: Pointer_Value Array_NewBlock
+description:
+  Pointer_NewBlock() creates a [Pointer] object holding a copy of the {count} pointers of {block}. The pointers are not retained. {self} is ignored.
+returns:
+  The new object, or NULL if {count} is not positive. The caller must release it with freeO().
+example:
+  pointer block[2]={Os("a"),Os("b")};
+  cleanO Pointer p=Pointer_NewBlock(0,2,block);
+  printf("%d %s\n",Pointer_count(p),(char *)p[1]);
+expect:
+  2 b
+
+@Pointer_length
+group: Pointer
+summary: count the pointers in a NULL terminated list
+see: Pointer_Value
+description:
+  Pointer_length() counts the pointers of a list that ends with a NULL pointer, not counting the NULL.
+returns:
+  The number of pointers, or 0 if {address} is NULL.
+example:
+  char *list[]={"apple","grape","orange",0,"foo",0};
+  printf("%d\n",Pointer_length(list));
+expect:
+  3
+
+@Class_dictionary
+group: Registry
+summary: get the dictionary of registered classes
+see: Class_register Signature_dictionary
+description:
+  Class_dictionary() returns a dictionary of the class objects that have been registered, keyed by class name. The dictionary belongs to the library and is released by Global_objectsZero().
+returns:
+  A dictionary. It is not to be freed by the caller.
+example:
+  Dict cd=Class_dictionary();
+  printf("%d %d\n",Dict_sub(cd,"Array")!=0,Dict_sub(cd,"Nothing")!=0);
+expect:
+  1 0
+
+@Class_register
+group: Registry
+summary: record a class object
+see: Class_dictionary
+description:
+  Class_register() stores a class object in Class_dictionary(). The CodaClass() macro calls it, so programs do not normally need to.
+
+@Signature_dictionary
+group: Registry
+summary: get the dictionary of registered signatures
+see: Signature_register Signature_fromString Class_dictionary
+description:
+  Signature_dictionary() returns a dictionary of the registered signature names. The signatures are the names of virtual functions, such as the one declared by OSig$(). The dictionary belongs to the library and is released by Global_objectsZero().
+returns:
+  A dictionary. It is not to be freed by the caller.
+
+@Signature_register
+group: Registry
+summary: record a signature name
+see: Signature_dictionary Signature_fromString codac_sig
+description:
+  Signature_register() stores the signature string constant {sig} in Signature_dictionary(). These constants are the keys used to find virtual functions. codac_sig() calls it when a function is registered.
+
+@Signature_fromString
+group: Registry
+summary: find a registered signature by name
+see: Signature_register Signature_dictionary
+description:
+  Signature_fromString() looks up the signature named {str}.
+returns:
+  The signature string constant, or NULL if none is registered. The caller does not own it.
+example:
+  #include <coda-c.h>
+  typedef void OSig$(greet,char* name);
+  #define class Animal
+  CodaClassZerosC();
+  CodaClass(Animal,char,Root);
+  method$(void,greet,char* name) { printf("Hello, %s\n",name); }
+  #undef class
+  int main(void) {
+  	printf("%d %d\n",Signature_fromString("greet")!=0,Signature_fromString("nothing")!=0);
+  	}
+expect:
+  1 0
+
+@codac_sig
+group: Registry
+summary: register a virtual function for a class and signature
+see: Signature_register ORespond3 obj_
+description:
+  codac_sig() registers the function {data} for the signature {key} in the class object {cmux}, and records the signature with Signature_register(). It is normally called through the CodaSig() macro, which the method$() macro uses, so programs do not usually call it.
+
+@Global_objectAddress
+group: Memory
+summary: record the address of a global object variable
+see: Global_objectsZero
+description:
+  Global_objectAddress() records the address of a global variable that holds an object, so that Global_objectsZero() can release it. This is for leak testing. The address should be the address of the variable, as in &global_object.
+example:
+  Char name=0;
+  name=Char_Value("coda");
+  Global_objectAddress(&name);
+  Global_objectsZero();
+  printf("%d\n",name==0);
+expect:
+  1
+
+@Global_objectsZero
+group: Memory
+summary: release and zero all recorded global objects
+see: Global_objectAddress
+description:
+  Global_objectsZero() calls freeO() on every global object variable that was recorded, in reverse order, and sets each one to NULL. The library records its own registries, so calling this at the end of main() lets Object_Counter return to 0 and keeps leak checkers quiet.
+example:
+  Char name=Char_Value("coda");
+  Global_objectAddress(&name);
+  Global_objectsZero();
+  printf("%d\n",name==0);
+expect:
+  1
+
+@Msg_
+names: Msg_ Log_
+group: Messages
+usage:
+  Msg_(format, ...)
+  Log_(format, ...)
+summary: send a message
+see: Msg_Object Die_ Char_F
+description:
+  Msg_() builds a message like printf() and passes it to Msg_Object() as a terminal message. Log_() does the same as a log message. By default both write the message and a newline to the standard error output.
+
+  To send messages somewhere else, set Msg_hook to a function. It is called with the message and with a log value of 0 for Msg_() or 1 for Log_(). The message is released afterward, so the hook must not free it.
+notes:
+  The message is made with Char_F(), so it is limited to 4,095 characters.
+example:
+  static void hook(Char msg,int log) { printf("[%d] %s\n",log,msg); }
+  int main(void) {
+  	Msg_hook=hook;
+  	Msg_("hello %d",5);
+  	Log_("saved");
+  	}
+expect:
+  [0] hello 5
+  [1] saved
+
+@Msg_Object
+group: Messages
+summary: deliver a message for Msg_ and Log_
+see: Msg_ Die_Object
+description:
+  Msg_Object() delivers the message {msg} to the function in Msg_hook, or writes it to the standard error output if the hook is NULL. {log} is 0 for a terminal message and 1 for a log message. It then releases {msg}, which is why the message must be a new string, such as the one Char_F() returns.
+notes:
+  Programs normally call Msg_() or Log_() instead.
+
+@Die_
+names: Die_ Quit_
+group: Messages
+usage:
+  Die_(format, ...)
+  Quit_(format, ...)
+summary: send a message and end the program
+see: Die_Object Msg_ Char_F
+description:
+  Die_() builds a message like printf(), adds the text "Die:" and the name of the calling function in front of it, and passes it to Die_Object() with trace set to 1. Use it for a program error. The program writes the message and calls abort(), so a debugger or a core file shows where it stopped.
+
+  Quit_() builds the message without the prefix and passes it to Die_Object() with trace set to 0. The program writes the message and calls exit(-1). Use it for an expected failure, such as a bad option.
+
+  To send the message somewhere else, set Die_hook to a function. It is called with the message and the trace value, before the program ends.
+notes:
+  The message is limited to 4,095 characters. Neither macro returns.
+
+@Die_Object
+group: Messages
+summary: deliver a message and end the program
+see: Die_ Msg_Object
+description:
+  Die_Object() delivers the message {msg} to the function in Die_hook, or writes it to the standard error output if the hook is NULL, and releases {msg}. If {trace} is 0 it calls exit(-1). Otherwise it calls abort().
+errors:
+  This function does not return.
+notes:
+  Programs normally call Die_() or Quit_() instead.
+
+@Dictionary_keywordFromWord
+group: Dictionary
+usage:
+  Dictionary_keywordFromWord(word)
+summary: get the Keyword from the word it holds
+see: Dictionary_scan Dictionary_next Dictionary_AllKeys
+description:
+  Dictionary_keywordFromWord() returns a Keyword pointer for the string {word}, which must be the word member of a Keyword returned by Dictionary_scan() or Dictionary_next().
+
+  The result is a raw pointer into the dictionary. It can be used to read the contents, and must not be used after the dictionary changes. It is not an object to keep or free.
+returns:
+  A Keyword pointer.
+
+@cs_length
+names: cs_length cs_exact cs_strcopy
+group: C helpers
+usage:
+  cs_length(string)
+  cs_exact(string1, string2)
+  cs_strcopy(destination, source)
+summary: length, comparison and copy of C strings
+see: outside:strlen(3) outside:strcmp(3) outside:strcpy(3)
+description:
+  cs_length() is a macro for strlen() that returns an int. cs_exact() is true if the two strings are the same. cs_strcopy() is a macro for strcpy(), so the strings must not overlap, and it returns the destination.
+example:
+  char buf[8];
+  cs_strcopy(buf,"coda");
+  printf("%d %d %d\n",cs_length(buf),cs_exact(buf,"coda"),cs_exact(buf,"Coda"));
+expect:
+  4 1 0
+
+@cs_blockCopy
+names: cs_blockCopy cs_blockFill cs_blockZero cs_blockCmp
+group: C helpers
+usage:
+  cs_blockCopy(destination, source, count)
+  cs_blockFill(destination, character, count)
+  cs_blockZero(destination, count)
+  cs_blockCmp(block1, block2, count)
+summary: copy, fill, clear and compare blocks of memory
+see: outside:memcpy(3) outside:memset(3) outside:memcmp(3)
+description:
+  These macros call memcpy(), memset() and memcmp(). cs_blockCopy() copies {count} bytes, and the blocks must not overlap. cs_blockFill() sets {count} bytes to {character}, and cs_blockZero() sets them to zero. cs_blockCmp() compares {count} bytes and returns a number that is negative, zero or positive, which is suitable for sorting.
+example:
+  char a[4],b[4];
+  cs_blockFill(a,'x',4);
+  cs_blockCopy(b,a,4);
+  printf("%d ",cs_blockCmp(a,b,4));
+  cs_blockZero(b,4);
+  printf("%d\n",cs_blockCmp(a,b,4)>0);
+expect:
+  0 1
+
+@sizeat
+group: C helpers
+usage:
+  sizeat(type)
+summary: size of the object a pointer type points to
+see: SubClassOk outside:sizeof(3)
+description:
+  sizeat() gives sizeof() the object that a pointer type points to, computed at compile time. It is used by SubClassOk().
+returns:
+  The size in bytes.
+example:
+  printf("%d %d\n",(int)sizeat(char *),(int)sizeat(double *));
+expect:
+  1 8
