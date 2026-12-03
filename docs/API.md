@@ -1,6 +1,6 @@
 # Coda-C API reference
 
-Reference for Coda-C 3.7. Function declarations below are taken directly from `coda-c.h`. For tutorials see [USAGE.md](USAGE.md).
+Reference for Coda-C 4.0. Function declarations below are taken directly from `coda-c.h`. For tutorials see [USAGE.md](USAGE.md).
 
 - [Conventions](#conventions)
 - [Memory and ownership](#memory-and-ownership)

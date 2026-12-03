@@ -1,6 +1,6 @@
 # Limits, behavior to know, and known issues
 
-What Coda-C 3.7 will and will not do, with the numbers that were measured. The [Known issues](#known-issues) section describes the library as of this version and may be out of date after later releases.
+What Coda-C 4.0 will and will not do, with the numbers that were measured. The [Known issues](#known-issues) section describes the library as of this version and may be out of date after later releases.
 
 ## Summary
 
@@ -31,7 +31,7 @@ Going the other way is always fine: any `Char` or `Os` constant is a valid `char
 
 ## Object size
 
-An object's storage is limited by the 24-bit `size` field in its header: 16,777,215 bytes. `newO`, `newOC`, the class constructors and `alocO` all abort for anything larger, and `Memory_alocO_max()` returns the limit so a program can check first. Measured on 3.7:
+An object's storage is limited by the 24-bit `size` field in its header: 16,777,215 bytes. `newO`, `newOC`, the class constructors and `alocO` all abort for anything larger, and `Memory_alocO_max()` returns the limit so a program can check first. Measured on 4.0:
 
 | Call | Result |
 | --- | --- |
@@ -42,7 +42,7 @@ An object's storage is limited by the 24-bit `size` field in its header: 16,777,
 | `alocO(16777216)` | aborts: `Memory_aloc: object size 16777216 range (0..16777215)` |
 | `alocO(20000000)` | aborts |
 
-Versions before 3.7 accepted `alocO(20000000)` and reported a size of 3,222,784, because the size wrapped at 16,777,216. Builds before the 3.7.1 update stopped `newO` and `newOC` at 8,388,607 bytes.
+Versions before 3.7 accepted `alocO(20000000)` and reported a size of 3,222,784, because the size wrapped at 16,777,216. Builds before the 3.7 update stopped `newO` and `newOC` at 8,388,607 bytes.
 
 The limit is per object. An `Array` keeps its elements in separate memory, so it can hold millions of elements: arrays of 2,000,000 elements were created and cleared in testing. The limit matters for one large `Char`, `Pointer` or `kize` object, or for a memory block made with `alocO`. For larger blocks use `allocC`, which has no such limit and returns plain memory that is not an object.
 
@@ -52,7 +52,7 @@ A subclass object keeps the storage of every subclass part in front of its root 
 
 ## Retain counts
 
-The retain count is 16 bits. Counting from 1, the 65,535th `keepO` call takes it past 65,535 and it becomes 0. A count of 0 means "never freed", so from then on `freeO` does nothing and the object leaks. There is no warning. This was measured on 3.7: the count read 0 after 65,535 calls.
+The retain count is 16 bits. Counting from 1, the 65,535th `keepO` call takes it past 65,535 and it becomes 0. A count of 0 means "never freed", so from then on `freeO` does nothing and the object leaks. There is no warning. This was measured on 4.0: the count read 0 after 65,535 calls.
 
 If one object may be shared by more than 65,534 owners, give each group its own object or keep your own counter.
 
@@ -101,7 +101,7 @@ The retain count and `Object_Counter` are atomic, but sequences such as "check t
 ## Building
 
 - Compilers: gcc or clang with `-std=gnu17`. The header uses statement expressions, `$` in identifiers and zero-length arrays.
-- Linking: from 3.7 the shared library links the math library itself, so `-lcoda-c` is enough. Version 3.6 and earlier need `-lm` after `-lcoda-c` (see [USAGE.md](USAGE.md#1-build-and-install)).
+- Linking: from 4.0 the shared library links the math library itself, so `-lcoda-c` is enough. Version 3.6 and earlier need `-lm` after `-lcoda-c` (see [USAGE.md](USAGE.md#1-build-and-install)).
 - Windows is not officially supported, and the Makefile notes install problems there.
 
 ## Naming

@@ -2,7 +2,7 @@
 
 How Coda-C objects, classes and virtual calls work underneath. You do not need this to use the library, but it explains the rules in [USAGE.md](USAGE.md) and helps when you debug or contribute.
 
-This page describes the implementation of Coda-C 3.7 on a 64-bit system. Treat the layout as an implementation detail that can change between versions. Code that only uses the functions in [API.md](API.md) is not affected.
+This page describes the implementation of Coda-C 4.0 on a 64-bit system. Treat the layout as an implementation detail that can change between versions. Code that only uses the functions in [API.md](API.md) is not affected.
 
 ## Objects and their header
 
