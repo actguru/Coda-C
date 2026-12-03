@@ -3,8 +3,6 @@ Object Oriented Programming in C
 
 ## ⭐️ The Coda-C Library ⭐️
 
-## ➖️ The Coda-C Library ➖️
-
 This library provides the tools to write OOP directly in C, without any pre-processing.
 A command line tool for header generation, `coda-h`, is included.
 
@@ -47,7 +45,7 @@ Windows is not officially supported.
 
 Compile the programs in `examples/` with `cc -std=gnu17 FILE.c -lcoda-c` after installing the library.
 
-## 🟣 Limits
+## ⚠️  Limits
 
 * Objects are limited to 16 MB (16,777,215 bytes)
 * Retain counts are limited to 65,535; past that an object is never freed (it leaks, it does not crash)
