@@ -36,7 +36,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 
 	#define QWebsite "www.coda-c.com"
 	#define QCopyYears	"2026"
-	#define QVersion	"3.7"
+	#define QVersion	"4.0"
 
 	#include "./coda-c.h"
 bool CArray_insertAt(CArray self,int index,Obj obj);

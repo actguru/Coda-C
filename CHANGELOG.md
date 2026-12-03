@@ -3,7 +3,13 @@
 
 ============================================================
 
-## 3.7 (2026-12-02) CURRENT TEST VERSION
+## 4.0 (2026-12-14) CURRENT TEST VERSION
+ 
+### 🟢 Abort reductions, replace: Coda-C_MAN.pdf with man pages
+
+============================================================
+
+## 3.7 (2026-12-02)
  
 ### 🟢 Add folders: docs, man
 

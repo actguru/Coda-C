@@ -1,10 +1,10 @@
 # Apple, Linux, Windows (has install issues) # 08/15/2026
 
-.PHONY: default all clean install uninstall test check
+.PHONY: default all clean install uninstall test check man man-check
 
-VERSION = 3.7
-MAJOR   = 3
-COMPAT  = 3.7
+VERSION = 4.0
+MAJOR   = 4
+COMPAT  = 4.0
 MACMIN  = 10.8
 
 UNAME := $(shell uname)
@@ -101,11 +101,20 @@ all: $(ARCHIVE) $(UTIL)
 # Run the regression suite (AddressSanitizer + UBSan); see test/Makefile.
 test check:
 	$(MAKE) -C test check
+ 
+# Man pages: see man/Makefile.  'make man' regenerates man/coda-c-man3.txtar (maintainers),
+# 'make man-check' fails if it is stale.  'make install' unpacks it.
+man:
+	$(MAKE) -C man man # EXAMPLES=
+
+man-check:
+	$(MAKE) -C man check # EXAMPLES=
 
 clean:
 	rm -f $(OFILES) $(ARCHIVE) $(THELIB).dylib
 	rm -f $(THELIB).so $(THELIB).so.$(MAJOR)
 	rm -f $(UTIL) $(UTIL).o $(UTIL).exe
+	# $(MAKE) -C man clean # ? maybe
 
 INSTALL ?= cp -a
 
@@ -120,6 +129,7 @@ install: $(ARCHIVE) $(HEADER) $(UTIL) $(MANFILE)
 	$(INSTALL) $(UTIL)    $(DESTDIR)$(PREFIX)/bin/
 	$(MKDIR)              $(DESTDIR)$(PREFIX)/share/man/man1/
 	$(INSTALL) $(MANFILE) $(DESTDIR)$(PREFIX)/share/man/man1/
+	$(MAKE) -C man install DESTDIR="$(DESTDIR)" PREFIX="$(PREFIX)"
 ifeq ($(UNAME), Darwin)
 	$(INSTALL) $(THELIB).dylib       $(DESTDIR)$(PREFIX)/$(LIB)/
 else
@@ -135,4 +145,5 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/include/$(HEADER)
 	rm -f $(DESTDIR)$(PREFIX)/bin/$(UTIL)
 	rm -f $(DESTDIR)$(PREFIX)/share/man/man1/$(MANFILE)
+	$(MAKE) -C man uninstall DESTDIR="$(DESTDIR)" PREFIX="$(PREFIX)"
 

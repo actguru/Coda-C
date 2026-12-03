@@ -20,7 +20,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 */
 	#define QWebsite "www.coda-c.com"
 	#define QCopyYears	"2026"
-	#define QVersion	"3.7"
+	#define QVersion	"4.0"
 
 	#define _GNU_SOURCE 1
 
@@ -817,7 +817,7 @@ int main(int argc,char **argv) {
 
 	for(int j=1;j<argc;++j)	{
 		Char arg=argv[j];
-		if (cs_prefix("-h",arg)) { aboutCoda(); return(0); }
+		if (cs_exact("-h",arg) || cs_exact("-help",arg)) { aboutCoda(); return(0); }
 		ei (cs_exact("-f",arg))  force=1;
 		ei (cs_exact("-n",arg))  newheader=1;
 		ei (cs_exact("-v",arg))  verbose=1;
