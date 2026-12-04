@@ -152,6 +152,10 @@ Some systems add `-fexceptions` to their default compiler flags, so the same cod
 
 The retain count and `Object_Counter` are atomic, but sequences such as "check the count, then increment" are not, and `Array`, `Dictionary` and the class and signature registries have no locks. Treat objects as belonging to one thread at a time, or add your own locking around shared ones.
 
+## Plugins
+
+Classes in a shared library loaded with `dlopen` register themselves and work like any other class (see [OBJECT_MODEL.md](OBJECT_MODEL.md#loading-classes-from-a-plugin)). There is no way to unregister a class or signature, so do not `dlclose` a library that defined either one. The registries keep pointers into it, and the next use crashes. Free all objects of such a class first, and keep the library loaded until the process ends.
+
 ## Iteration order
 
 `Dictionary_AllKeys` returns keys in the order they were added. `Dictionary_scan` and `Dictionary_next` walk newest to oldest. Hash mode does not change either order. Do not add or remove keys while walking.

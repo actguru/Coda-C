@@ -336,6 +336,8 @@ Char CMux_Diag(pointer cmux,char *name);
 | --- | --- |
 | `Class_dictionary()` | `CDictionary` of every registered class object, by name. |
 | `Signature_dictionary()` | `CDictionary` of every registered signature key. |
+| `Signature_fromString(name)` | The registered signature constant for `name`, or `NULL`. A signature is matched by this constant, not by the text, so pass its result to `ORespond3` when you look up a function by name at run time. |
+| `Class_register(class)` | Adds a class object to the class dictionary. `CodaClass()` calls it. There is no unregister, so do not `dlclose` a library that defined classes. |
 | `Version_dictionary()` | `CDictionary` of version strings. `Version_register(key,text)` adds one. |
 | `codac_versions()` | Prints the registered versions to `stderr`. |
 | `ToContainer(obj)` | **New** string describing an object and everything in it, for example `(red, blue, {k : v})`. Strings come out as themselves. Can be very long. |

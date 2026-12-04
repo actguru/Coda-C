@@ -88,6 +88,80 @@ A subclass object is a single allocation holding one part for each class in its 
 - A virtual function implemented by `Account` receives the `Account` part as its `self`, even when you called it on a `Savings`. That is why code in a base class that will be subclassed must reach its fields through `self$`, which the `$` property macros do.
 - Each header is 16 bytes, so the storage of every part except the last (the root class's) must be a multiple of 8 bytes for the header after it to stay aligned. `SubClassOk()` checks this at compile time for the subclass it follows. A base class can have any size, since nothing follows it, which is why the `xyzperson.c` example can use a one-byte base.
 
+### Changing a base class without rebuilding its subclasses
+
+Because each class keeps its own part of the object, a subclass does not contain its base class's storage. No field offset in the subclass depends on the size of the base. The size of each part is recorded in the class record at run time, and `newO` builds the object from those sizes. So the author of a base class can add fields, even in a shared library, and subclasses compiled earlier keep working. With the nested-struct pattern in C, where the subclass struct embeds the base struct, every subclass must be recompiled when the base grows.
+
+This was checked with the two files below. `sub.c` was compiled once. `base.c` was built twice, as a shared library, with a one-field base and with a base of about 200 bytes. The same `subapp` binary ran against each library with no relinking.
+
+`base.c`, compiled with and without `-DBIG`:
+
+```c
+#include <coda-c.h>
+typedef int OSig$(val,int x);
+#ifdef BIG
+struct Base_ { int a; double pad[20]; char tag[40]; };   // v2: base class grew
+#else
+struct Base_ { int a; };                                  // v1
+#endif
+#define class Base
+CodaClassZerosC();
+CodaClass(Base,struct Base_,Root);
+method$(int,val,int x) { return x+self->a; }
+void $(set_a,int v) { self->a=v; }
+int  $(get_a) { return self->a; }
+#undef class
+```
+
+`sub.c`:
+
+```c
+#include <coda-c.h>
+typedef int OSig(val)(Obj,int x);   // declaration only: base.c defines the signature constant
+extern ConstChar sig_val;
+CodaClassDef(Base,struct Base_,Root);          // Base is incomplete here: Sub never touches its fields
+void Base_set_a(Base self,int v);
+int  Base_get_a(Base self);
+
+struct Sub_ { huge n; };
+#define class Sub
+CodaClassZerosC();
+CodaClass(Sub,struct Sub_,Base);
+method$(int,val,int x) { return super_(val,self,x)+(int)self->n; }
+SubClassOk();
+#undef class
+
+int main(void) {
+	cleanO Sub s=newO(Sub);
+	s->n=100;
+	Base b=spindleO(s,&Isa_Base);
+	Base_set_a(b,7);
+	printf("val=%d a=%d basePart=%d bytes subPart=%d bytes\n",obj_(val,s,1),Base_get_a(b),sizeO(b),sizeO(s));
+	}
+```
+
+```sh
+cc -std=gnu17 -fPIC -shared       base.c -o v1/libbase.so -lcoda-c
+cc -std=gnu17 -fPIC -shared -DBIG base.c -o v2/libbase.so -lcoda-c
+cc -std=gnu17 sub.c -o subapp -Lv1 -lbase -lcoda-c
+LD_LIBRARY_PATH=v1 ./subapp
+LD_LIBRARY_PATH=v2 ./subapp
+```
+
+Output:
+
+```text
+val=108 a=7 basePart=4 bytes subPart=8 bytes
+val=108 a=7 basePart=208 bytes subPart=8 bytes
+```
+
+The rules for this to hold:
+
+- The subclass reaches the base only through its functions and virtual calls. In `sub.c`, `Base` is an incomplete type, so reading a base field would not compile. If a subclass reads base fields directly, it must be rebuilt when they change.
+- Changing or removing a virtual function's signature still breaks callers and implementers.
+- A subclass must still be rebuilt when its own storage changes.
+- The class record, `Isa_Base`, is the only symbol the subclass needs from the base class.
+
 ### Containers
 
 A container class gives the library two hooks, `ekeep` to retain an element and `etor` to release one. `Array` uses `keepO` and `freeO`. `CArray` and `CDictionary` define neither, which is why they never retain or free their contents. A class with `bits_Etor2` has hooks that also receive the container, for elements whose cleanup depends on it.
@@ -106,6 +180,89 @@ Because the key is compared by address, each signature must have exactly one def
 ## Class registration
 
 `CodaClass(...)` ends with a function marked as a constructor, so every class registers itself in `Class_dictionary()` before `main` runs. Signatures register in `Signature_dictionary()` the same way. The `examples/codainfo.c` program prints both.
+
+### Loading classes from a plugin
+
+Classes register themselves from a constructor function, so a shared library that is loaded with `dlopen` at run time adds its classes and signatures to the registries as it loads. The host can then find a class by name, create objects of it and call its virtual functions without any compile-time knowledge of it. The plugin below subclasses `Base`, which lives in a separate library the host links, overrides `val`, and defines a new signature, `describe`, that the host has never seen.
+
+`plugin.c`:
+
+```c
+#include <coda-c.h>
+typedef int OSig(val)(Obj,int x);          // declared by the host's Base library
+extern ConstChar sig_val;
+typedef Char OSig$(describe);              // a NEW signature, defined by the plugin
+CodaClassDef(Base,struct Base_,Root);      // Base is incomplete here: the plugin never touches its fields
+
+struct Plugin_ { huge n; };
+#define class Plugin
+CodaClassZerosC();
+CodaClass(Plugin,struct Plugin_,Base);
+method$(int,val,int x) { return super_(val,self,x)+1000; }
+method$(Char,describe) { return Char_F("Plugin part n=%lld",(long long)self->n); }
+SubClassOk();
+#undef class
+```
+
+`host.c`:
+
+```c
+#include <coda-c.h>
+#include <dlfcn.h>
+typedef int OSig(val)(Obj,int x);
+extern ConstChar sig_val;
+CodaClassDef(Base,struct Base_,Root);
+void Base_set_a(Base self,int v);
+
+static int classes(void) { cleanO Pointer k=Dictionary_AllKeys(Class_dictionary()); return Pointer_count(k); }
+
+int main(int argc,char **argv) {
+	int do_close=(argc>1); setvbuf(stdout,0,_IOLBF,0);
+	printf("classes before dlopen: %d, has Plugin: %d\n",classes(),Dict_sub(Class_dictionary(),"Plugin")!=0);
+	void *h=dlopen("./plugin.so",RTLD_NOW|RTLD_GLOBAL);
+	if (!h) { printf("dlopen failed: %s\n",dlerror()); return 1; }
+	printf("classes after dlopen:  %d, has Plugin: %d\n",classes(),Dict_sub(Class_dictionary(),"Plugin")!=0);
+
+	Obj cls=Dict_sub(Class_dictionary(),"Plugin");           // find the class by name
+	{ cleanO Obj o=Memory_newO(cls,1);                      // create an object of a class the host never saw
+	  Base b=spindleO(o,&Isa_Base); Base_set_a(b,7);
+	  Obj part=0; Char (*desc)(Obj)=ORespond3(o,Signature_fromString("describe"),&part,0,0);   // new signature, by name
+	  cleanO Char text=desc(part);
+	  printf("kind=%s isa Base=%d val=%d describe=%s\n",kindO(o),OisaClass(o,OClass(Base)),obj_(val,o,1),text); }
+
+	if (do_close) {
+		dlclose(h);
+		printf("after dlclose: Plugin still registered: %d\n",Dict_sub(Class_dictionary(),"Plugin")!=0);
+		Obj stale=Dict_sub(Class_dictionary(),"Plugin");
+		fflush(stdout);
+		printf("touching the stale class record: %s\n",classO(stale)->kClass);   // reads unmapped memory?
+		}
+	}
+```
+
+```sh
+cc -std=gnu17 -fPIC -shared base.c   -o libbase.so -lcoda-c
+cc -std=gnu17 -fPIC -shared plugin.c -o plugin.so  -lcoda-c
+cc -std=gnu17 host.c -o host -L. -lbase -lcoda-c -ldl
+LD_LIBRARY_PATH=. ./host
+```
+
+Output:
+
+```text
+classes before dlopen: 11, has Plugin: 0
+classes after dlopen:  12, has Plugin: 1
+kind=Plugin isa Base=1 val=1008 describe=Plugin part n=0
+```
+
+`val=1008` is the base part (1 + 7) plus the plugin's override (1000), reached through `super_`. This program was run under AddressSanitizer and UBSan with no reports.
+
+Rules for plugins:
+
+- **Find a class by name with `Dict_sub(Class_dictionary(),"Name")`.** Create objects with `Memory_newO(classobject,1)`.
+- **Look up a new signature by name with `Signature_fromString`.** The library matches a signature by its registered constant, not by the text, so `ORespond3(obj,"describe",...)` with an ordinary string literal aborts with "does not respond". Use `ORespond3(obj,Signature_fromString("describe"),&part,0,0)`. The result is the function pointer, and `part` is the object part to pass to it.
+- **Never unload a plugin that defined classes or signatures.** There is no unregister function. After `dlclose` the class record and the signature constants stay in the registries and point at unmapped memory, and the next use of them crashes (the test program died with a segmentation fault). Free every object of the plugin's classes, and keep the library loaded for the life of the process.
+- **Load plugins from one thread at a time.** The registries have no locks.
 
 ## Array internals
 

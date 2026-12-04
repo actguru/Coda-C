@@ -695,7 +695,7 @@ Find a virtual function and the object part it belongs to.
 void * ORespond3(Obj obj, char *sel, Obj *spindle, int noDie, CodaCLASS *superOf);
 ```
 
-`ORespond3()` is the function behind `obj_()`, `super_()`, `OResponds()` and `OHasSuper()`. It looks for the function registered for the signature name `sel`, starting at the class of `obj`, and moves up the superclasses. If `superOf` is not `NULL` the search starts above that class.
+`ORespond3()` is the function behind `obj_()`, `super_()`, `OResponds()` and `OHasSuper()`. It looks for the function registered for the signature `sel`, starting at the class of `obj`, and moves up the superclasses. If `superOf` is not `NULL` the search starts above that class.
 
 If `spindle` is not `NULL` it receives the address of the part of the object that matches the class that implements the function, which is the first argument the function must be given. If `noDie` is 0 and `spindle` is not `NULL`, the program aborts when no function is found. If `noDie` is 2 the object address is returned instead of the function.
 
@@ -705,7 +705,9 @@ If `spindle` is not `NULL` it receives the address of the part of the object tha
 
 **Notes.** Programs normally use `obj_()`, `super_()` and `OResponds()` instead of calling this function.
 
-See also: [`OResponds`](#oresponds-ohassuper), [`obj_`](#obj_-super_), [`Signature_register`](#signature_register)
+A signature is matched by its registered constant, not by the text of its name. To call a function by name at run time, for example one from a plugin, get the constant with `Signature_fromString()` and pass that as `sel`. An ordinary string with the same text does not match.
+
+See also: [`OResponds`](#oresponds-ohassuper), [`obj_`](#obj_-super_), [`Signature_register`](#signature_register), [`Signature_fromString`](#signature_fromstring)
 
 ## Dictionary
 
@@ -1746,6 +1748,8 @@ void Class_register(Obj obj);
 
 `Class_register()` stores a class object in `Class_dictionary()`. The `CodaClass()` macro calls it, so programs do not normally need to.
 
+There is no function to remove a class. A shared library that defined a class must not be unloaded, because the dictionary would keep pointing into it.
+
 See also: [`Class_dictionary`](#class_dictionary)
 
 ### `Signature_dictionary`
@@ -1782,7 +1786,7 @@ Find a registered signature by name.
 Char Signature_fromString(char *str);
 ```
 
-`Signature_fromString()` looks up the signature named `str`.
+`Signature_fromString()` looks up the signature named `str`. The constant it returns is the one that virtual function lookup compares, so it is what `ORespond3()` needs to find a function by name at run time, for example a function that a plugin registered. A string with the same text does not match.
 
 **Returns.** The signature string constant, or `NULL` if none is registered. The caller does not own it.
 
@@ -1799,7 +1803,7 @@ int main(void) {
 	}
 ```
 
-See also: [`Signature_register`](#signature_register), [`Signature_dictionary`](#signature_dictionary)
+See also: [`Signature_register`](#signature_register), [`Signature_dictionary`](#signature_dictionary), [`ORespond3`](#orespond3)
 
 ### `codac_sig`
 
