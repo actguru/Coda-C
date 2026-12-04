@@ -29,7 +29,7 @@ int main() {
 
 * [docs/](docs/README.md): usage guide, API reference, object model, limits, testing, examples
 * Man pages: `man 3coda-c Array_Join` after installing, and `man coda-h`
-* PDF guides: `Coda-C.pdf`, `Coda-C_MAN.pdf`
+* PDF guide: `Coda-C.pdf`
 
 ## 🟤 Requirements
 

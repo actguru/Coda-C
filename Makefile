@@ -105,16 +105,15 @@ test check:
 # Man pages: see man/Makefile.  'make man' regenerates man/coda-c-man3.txtar (maintainers),
 # 'make man-check' fails if it is stale.  'make install' unpacks it.
 man:
-	$(MAKE) -C man man # EXAMPLES=
+	$(MAKE) -C man man EXAMPLES=
 
 man-check:
-	$(MAKE) -C man check # EXAMPLES=
+	$(MAKE) -C man check EXAMPLES=
 
 clean:
 	rm -f $(OFILES) $(ARCHIVE) $(THELIB).dylib
 	rm -f $(THELIB).so $(THELIB).so.$(MAJOR)
-	rm -f $(UTIL) $(UTIL).o $(UTIL).exe
-	# $(MAKE) -C man clean # ? maybe
+	rm -f $(UTIL) $(UTIL).o $(UTIL).exe # $(MAKE) -C man clean # ? maybe
 
 INSTALL ?= cp -a
 
