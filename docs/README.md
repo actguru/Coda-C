@@ -55,4 +55,4 @@ The ideas behind it:
 
 ## License and credits
 
-Coda-C is written by Stephen M. Jones and released under the GNU Affero General Public License, version 3 or later. See `LICENSE` in the repository root. The PDF guide and the man pages in the repository (`Coda-C.pdf`, `Coda-C_MAN.pdf`) are the author's original documentation.
+Coda-C is written by Stephen M. Jones and released under the GNU Affero General Public License, version 3 or later. See `LICENSE` in the repository root. The PDF guide in the repository (`Coda-C.pdf`) is the author's original documentation.

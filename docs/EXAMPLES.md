@@ -1,6 +1,6 @@
 # Examples
 
-The `examples/` folder holds eight small programs. Each ends with a comment showing its expected output. This page says what each one teaches, and shows the output from a real run on 3.6.
+The `examples/` folder holds eight small programs. Each ends with a comment showing its expected output. This page says what each one teaches, and shows the output from a real run on 4.0.
 
 ## Building and running
 

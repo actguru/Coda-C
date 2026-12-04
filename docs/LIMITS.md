@@ -80,9 +80,67 @@ These are gentler:
 | `freeO(NULL)`, `keepO(NULL)` | no effect |
 | `Array_count(NULL)`, `Dictionary_count(NULL)` | `0` |
 
-`Die_` and `Assert_` abort, so the process ends with `SIGABRT`. `Quit_` exits with status -1 (255). `Die_hook` and `Msg_hook` let you capture the message, but they do not stop the program from ending.
+`Die_` and `Assert_` abort, so the process ends with `SIGABRT`. `Quit_` exits with status -1 (255). `Die_hook` and `Msg_hook` let you capture the message. After the hook returns the program still ends, unless the hook itself jumps away, as in the next section.
 
 `Assert_` is always on. Building with `-DNDEBUG` does not remove it.
+
+### Recovering from an abort
+
+Coda-C has no built-in way to catch an abort. A program that must keep running, such as a server or a plugin host, can set `Die_hook` to a function that jumps back to a point it chose. Do this only to log, clean up what you own and stop or restart the unit of work. After an abort the data the failing call was using may be half-updated.
+
+```c
+#include <coda-c.h>
+#include <setjmp.h>
+
+static jmp_buf recover;
+static Char reason;
+
+static void jump_back(Char msg,int trace) {
+	(void)trace;
+	reason=msg;                 // we never return, so Die_Object will not free it: it is ours now
+	longjmp(recover,1);
+	}
+
+int main() {
+	Die_hook=jump_back;
+	if (setjmp(recover)==0) {
+		alocO(-1);              // an error that normally aborts
+		puts("not reached");
+		}
+	else {
+		printf("caught: %s\n",reason);
+		freeO(reason);
+		}
+	Die_hook=0;                 // back to the normal abort
+	}
+```
+
+Output:
+
+```text
+caught: Die:Memory_aloc: object size -1 range (0..16777215) class: ?ZERO?
+```
+
+Things to know:
+
+- The hook receives the message as a `Char` that `Die_Object` frees after the hook returns. When the hook jumps away it must take the message, as above, or free it, or it leaks.
+- Set `Die_hook` back to `NULL` when you are done, or the next error jumps to a stale `jmp_buf`.
+- The hook is one global variable. With threads, give each thread its own recovery point and do not let two threads set it at once.
+- `longjmp` does not run `cleanO` cleanups (next section), so objects created between the `setjmp` and the failure leak.
+
+## When `cleanO` runs
+
+`cleanO` and `cleanC` use the GCC and Clang `cleanup` attribute. How the scope is left decides whether the object is released:
+
+| How the scope is left | Object released |
+| --- | --- |
+| Reaching the closing brace, `return`, `break`, `continue`, `goto` out of the scope | yes |
+| `pthread_exit()` or `pthread_cancel()` in the thread | only if the code was compiled with `-fexceptions` |
+| A C++ exception passing through the frame | only if the code was compiled with `-fexceptions` |
+| `longjmp()`, including a jump out of `Die_hook` | no |
+| `exit()`, `abort()`, `Die_`, `Quit_`, `Assert_` | no |
+
+Some systems add `-fexceptions` to their default compiler flags, so the same code can behave differently when built elsewhere. If a thread can be cancelled while it is inside a Coda-C call, the unwinding can release locals while a container is half-updated, so do not cancel such threads. Block cancellation around Coda-C calls with `pthread_setcancelstate()`.
 
 ## Strings
 
@@ -101,7 +159,7 @@ The retain count and `Object_Counter` are atomic, but sequences such as "check t
 ## Building
 
 - Compilers: gcc or clang with `-std=gnu17`. The header uses statement expressions, `$` in identifiers and zero-length arrays.
-- Linking: from 4.0 the shared library links the math library itself, so `-lcoda-c` is enough. Version 3.6 and earlier need `-lm` after `-lcoda-c` (see [USAGE.md](USAGE.md#1-build-and-install)).
+- Linking: from 3.7 the shared library links the math library itself, so `-lcoda-c` is enough. Version 3.6 and earlier need `-lm` after `-lcoda-c` (see [USAGE.md](USAGE.md#1-build-and-install)).
 - Windows is not officially supported, and the Makefile notes install problems there.
 
 ## Naming
