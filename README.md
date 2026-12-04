@@ -23,6 +23,7 @@ int main() {
 * Dynamic Array and Dictionary
 * Virtual functions obj_ & super_
 * String constant objects Os("string")
+* Subclasses keep working when a base class grows, with no recompiling
 * Header Generator included: $ coda-h
 
 ## 📖 Documentation
