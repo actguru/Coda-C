@@ -807,6 +807,8 @@ stores a class object in
 The
 .Fn CodaClass
 macro calls it, so programs do not normally need to.
+.Pp
+There is no function to remove a class. A shared library that defined a class must not be unloaded, because the dictionary would keep pointing into it.
 .Sh SEE ALSO
 .Xr Class_dictionary 3coda-c
 .Sh COPYRIGHT
@@ -2271,7 +2273,7 @@ is the function behind
 .Fn OResponds
 and
 .Fn OHasSuper .
-It looks for the function registered for the signature name
+It looks for the function registered for the signature
 .Fa sel ,
 starting at the class of
 .Fa obj ,
@@ -2313,10 +2315,17 @@ Programs normally use
 and
 .Fn OResponds
 instead of calling this function.
+.Pp
+A signature is matched by its registered constant, not by the text of its name. To call a function by name at run time, for example one from a plugin, get the constant with
+.Fn Signature_fromString
+and pass that as
+.Fa sel .
+An ordinary string with the same text does not match.
 .Sh SEE ALSO
 .Xr OResponds 3coda-c ,
 .Xr obj_ 3coda-c ,
-.Xr Signature_register 3coda-c
+.Xr Signature_register 3coda-c ,
+.Xr Signature_fromString 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/OResponds.3coda-c --
@@ -2627,6 +2636,9 @@ coda-c
 .Fn Signature_fromString
 looks up the signature named
 .Fa str .
+The constant it returns is the one that virtual function lookup compares, so it is what
+.Fn ORespond3
+needs to find a function by name at run time, for example a function that a plugin registered. A string with the same text does not match.
 .Sh RETURN VALUES
 The signature string constant, or
 .Dv NULL
@@ -2646,7 +2658,8 @@ int main(void) {
 .Ed
 .Sh SEE ALSO
 .Xr Signature_register 3coda-c ,
-.Xr Signature_dictionary 3coda-c
+.Xr Signature_dictionary 3coda-c ,
+.Xr ORespond3 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/Signature_register.3coda-c --

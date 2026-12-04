@@ -10,8 +10,9 @@
 #
 # The archive is reproducible: the date in the pages is the date of the last commit that touched
 # ../coda-c.h or entries.txt and files are in sorted order, so regenerating with no change gives
-# the same text.  Set EPOCH=<seconds> to override the date.
-
+# the same text.  'make check' ignores the .Dd date lines, because the date depends on git history
+# (a checkout without history, or a regeneration before the commit, gives another day).  Set EPOCH=<seconds> to override the date.
+ 
 .PHONY: default man check install uninstall clean
 
 HEADER  = ../coda-c.h
@@ -50,7 +51,7 @@ man: $(ENTRIES) $(HEADER) mangen.py
 check:
 	rm -rf $(CHECKDIR) && $(MKDIR) $(CHECKDIR)
 	$(MANGEN) --out $(CHECKDIR)/fresh --txtar $(CHECKDIR)/fresh.txtar
-	diff $(CHECKDIR)/fresh.txtar $(ARCHIVE) \
+	diff -I '^\.Dd ' $(CHECKDIR)/fresh.txtar $(ARCHIVE) \
 		|| { echo "$(ARCHIVE) is stale: run 'make man'"; exit 1; }
 	diff $(CHECKDIR)/fresh/REFERENCE.md $(REFERENCE) \
 		|| { echo "$(REFERENCE) is stale: run 'make man'"; exit 1; }
