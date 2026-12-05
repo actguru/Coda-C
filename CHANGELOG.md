@@ -3,7 +3,13 @@
 
 ============================================================
 
-## 4.0 (2026-12-04) CURRENT VERSION
+## 4.0d (2026-12-05) CURRENT VERSION
+ 
+### 🟢 Fix function casting, mandoc alignment
+
+============================================================
+
+## 4.0 (2026-12-04)
  
 ### 🟢 Replace: Coda-C_MAN.pdf with man pages
 

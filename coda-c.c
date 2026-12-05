@@ -53,6 +53,7 @@ bool DictHash_keyobj(Dictionary dict,char *key,pointer obj);
 bool DictHash_keydel(Dictionary dict,char *key);
 Obj DictHash_obj4key(Dictionary dict,char *key);
 extern CArray Global_objectPointers;
+void Memory_keep2(Obj obj);
 Obj Memory_newOO(CodaCLASS *clas,int count);
 struct CodaStructMeta_ *Memory_metanext(struct CodaStructMeta_ *meta);
 Char Root_Info(Root self);
@@ -253,7 +254,7 @@ typedef Obj  OSig(NewBlock)(Obj proto,int count,pointer data) ; sig_(NewBlock);
 
 	CodaClassZeros(bits,kize);
 	#define Array_etor  freeO
-	#define Array_ekeep keepO
+	#define Array_ekeep Memory_keep2
 CodaClass(Array,struct Array_,Root);
 
 method$(Char,Info) {
@@ -594,12 +595,14 @@ bool OisaClass(Obj obj,Obj classobj) {
 	return(0);
 	}
 
+static inline DTOR2 dtor2_from1(DTOR1 fun) { return (DTOR2)(uintptr_t)fun ; }
+
 void etor_container(Obj obj,Obj self) {
 	CodaStructMeta *meta=obj2meta(self);
 	CodaCLASS *clas=meta->clas;
 	if (!clas->etor) return;
 	if (clas->bits!=bits_Etor2) clas->etor(obj);
-	  else { DTOR2 etor=(DTOR2)clas->etor; etor(obj,self); }
+	  else dtor2_from1(clas->etor)(obj,self);
 	}
 
 void ekeep_container(Obj obj,Obj self) {
@@ -607,7 +610,7 @@ void ekeep_container(Obj obj,Obj self) {
 	CodaCLASS *clas=meta->clas;
 	if (!clas->ekeep) return;
 	if (clas->bits!=bits_Etor2) clas->ekeep(obj);
-	  else { DTOR2 ekeep=(DTOR2)clas->ekeep; ekeep(obj,self); }
+	  else dtor2_from1(clas->ekeep)(obj,self);
 	}
 
 typedef void OSig(setKey)(Obj dict,char *key,Obj obj) ; sig_(setKey);
@@ -631,7 +634,7 @@ void $(dtor) {
 
 	CodaClassZeros(itor,bits,kize);
 	#define Dictionary_etor  freeO
-	#define Dictionary_ekeep keepO
+	#define Dictionary_ekeep Memory_keep2
 CodaClass(Dictionary,struct Dictionary_,Root);
 
 int $(get_count) {
@@ -1111,6 +1114,8 @@ Obj Memory_keep(Obj obj) {
 	if (meta->count) ++meta->count;
 	return(obj);
 	}
+
+void Memory_keep2(Obj obj) { Memory_keep(obj); }
 
 void Memory_clean(const void *vp) {
 	Memory_free(*(Obj *)vp);
