@@ -362,8 +362,8 @@ Pointer v=Array_rawAddress(a);
 printf("%s %s\en",(char *)v[0],(char *)v[1]);
 .Ed
 .Sh SEE ALSO
-.Xr Array_NewBlock 3coda-c ,
-.Xr Array_get_count 3coda-c
+.Xr Array_get_count 3coda-c ,
+.Xr Array_NewBlock 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/Array_removeAll.3coda-c --
@@ -738,7 +738,7 @@ printf("%s\en",s);
 .Sh SEE ALSO
 .Xr Char_Value 3coda-c ,
 .Xr Msg_ 3coda-c ,
-.Xr Os 3coda-c
+.Xr \&Os 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/Char_Value.3coda-c --
@@ -1585,14 +1585,14 @@ If
 is 0 it calls exit(-1).
 Otherwise it calls
 .Fn abort .
-.Sh ERRORS
-This function does not return.
 .Sh NOTES
 Programs normally call
 .Fn Die_
 or
 .Fn Quit_
 instead.
+.Sh ERRORS
+This function does not return.
 .Sh SEE ALSO
 .Xr Die_ 3coda-c ,
 .Xr Msg_Object 3coda-c
@@ -1730,8 +1730,8 @@ cleanO Keyword k=Keyword_Value("size",Os("big"));
 printf("%s=%s\en",k->word,(char *)Keyword_get_item(k));
 .Ed
 .Sh SEE ALSO
-.Xr Keyword_TakeItem 3coda-c ,
-.Xr Keyword_get_item 3coda-c
+.Xr Keyword_get_item 3coda-c ,
+.Xr Keyword_TakeItem 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/Keyword_get_item.3coda-c --
@@ -1794,8 +1794,8 @@ Keyword_set_item(k,Os("new"));
 printf("%s\en",(char *)Keyword_get_item(k));
 .Ed
 .Sh SEE ALSO
-.Xr Keyword_Value 3coda-c ,
-.Xr Keyword_get_item 3coda-c
+.Xr Keyword_get_item 3coda-c ,
+.Xr Keyword_Value 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/Log_.3coda-c --
@@ -1844,22 +1844,22 @@ For larger blocks, or memory that need not be an object, use
 The new object.
 The caller must release it with
 .Fn freeO .
-.Sh ERRORS
-The program aborts with a message if
-.Fa size
-is negative or larger than
-.Fn Memory_alocO_max ,
-or if memory cannot be allocated.
 .Sh EXAMPLES
 .Bd -literal -offset indent
 Obj o=alocO(5);
 printf("%d %d\en",sizeO(o),((char *)o)[4]);
 freeO(o);
 .Ed
+.Sh ERRORS
+The program aborts with a message if
+.Fa size
+is negative or larger than
+.Fn Memory_alocO_max ,
+or if memory cannot be allocated.
 .Sh SEE ALSO
+.Xr allocC 3coda-c ,
 .Xr Memory_free 3coda-c ,
-.Xr Memory_size 3coda-c ,
-.Xr allocC 3coda-c
+.Xr Memory_size 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/Memory_alocO_max.3coda-c --
@@ -1908,8 +1908,8 @@ cleanO Obj a=newO(Array);
 printf("%s %s\en",kindO(a),kindO(Os("x")));
 .Ed
 .Sh SEE ALSO
-.Xr Memory_count 3coda-c ,
 .Xr isa_ 3coda-c ,
+.Xr Memory_count 3coda-c ,
 .Xr obj_ 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
@@ -1993,9 +1993,6 @@ or an object already at a retain count of 0, in which case nothing happens.
 is a macro for
 .Fn Memory_free .
 An object declared with cleanO is released at the end of its scope without a call.
-.Sh ERRORS
-Releasing an object more times than it was retained is a bug the library cannot always detect.
-Build with the sanitizers to find it.
 .Sh EXAMPLES
 .Bd -literal -offset indent
 Array a=newO(Array);
@@ -2005,6 +2002,9 @@ freeO(s);              /* give up ours; the array still holds the string */
 printf("%s\en",(char *)Array_sub(a,0));
 freeO(a);              /* destroys the array, which releases the string */
 .Ed
+.Sh ERRORS
+Releasing an object more times than it was retained is a bug the library cannot always detect.
+Build with the sanitizers to find it.
 .Sh SEE ALSO
 .Xr Memory_alocO 3coda-c ,
 .Xr Memory_keep 3coda-c
@@ -2037,9 +2037,6 @@ may be
 or a string constant made with
 .Fn Os ,
 and both are returned unchanged.
-.Sh RETURN VALUES
-.Fa obj ,
-so a call can be used in an expression such as a return statement.
 .Sh NOTES
 The retain count has 16 bits.
 After 65,535 references an object stops counting: it is never freed, and
@@ -2047,6 +2044,9 @@ After 65,535 references an object stops counting: it is never freed, and
 and
 .Fn freeO
 leave it alone.
+.Sh RETURN VALUES
+.Fa obj ,
+so a call can be used in an expression such as a return statement.
 .Sh EXAMPLES
 .Bd -literal -offset indent
 Obj s=Char_Value("x");
@@ -2090,16 +2090,16 @@ are macros that call it with the class object of a class name.
 The new object, with a retain count of 1.
 The caller must release it with
 .Fn freeO .
-.Sh ERRORS
-The program aborts with a message if the object would be larger than
-.Fn Memory_alocO_max
-bytes or if memory cannot be allocated.
 .Sh EXAMPLES
 .Bd -literal -offset indent
 cleanO Obj a=newO(Array);
 cleanO Obj b=Memory_newO(a,1);
 printf("%s %s\en",kindO(a),kindO(b));
 .Ed
+.Sh ERRORS
+The program aborts with a message if the object would be larger than
+.Fn Memory_alocO_max
+bytes or if memory cannot be allocated.
 .Sh SEE ALSO
 .Xr Memory_free 3coda-c ,
 .Xr newO 3coda-c
@@ -2222,9 +2222,9 @@ int main(void) {
 	}
 .Ed
 .Sh SEE ALSO
-.Xr SubClassOk 3coda-c ,
 .Xr isa_ 3coda-c ,
-.Xr obj_ 3coda-c
+.Xr obj_ 3coda-c ,
+.Xr SubClassOk 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/Msg_.3coda-c --
@@ -2363,18 +2363,6 @@ the program aborts when no function is found.
 If
 .Fa noDie
 is 2 the object address is returned instead of the function.
-.Sh RETURN VALUES
-The function pointer, or
-.Dv NULL
-if there is none and the program did not abort.
-.Sh ERRORS
-The program aborts with a message that names the class and the function if no implementation is found,
-.Fa spindle
-is not
-.Dv NULL
-and
-.Fa noDie
-is 0.
 .Sh NOTES
 Programs normally use
 .Fn obj_ ,
@@ -2389,11 +2377,23 @@ To call a function by name at run time, for example one from a plugin, get the c
 and pass that as
 .Fa sel .
 An ordinary string with the same text does not match.
+.Sh RETURN VALUES
+The function pointer, or
+.Dv NULL
+if there is none and the program did not abort.
+.Sh ERRORS
+The program aborts with a message that names the class and the function if no implementation is found,
+.Fa spindle
+is not
+.Dv NULL
+and
+.Fa noDie
+is 0.
 .Sh SEE ALSO
+.Xr obj_ 3coda-c ,
 .Xr OResponds 3coda-c ,
 .Xr Signature_fromString 3coda-c ,
-.Xr Signature_register 3coda-c ,
-.Xr obj_ 3coda-c
+.Xr Signature_register 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/OResponds.3coda-c --
@@ -2453,9 +2453,9 @@ int main(void) {
 	}
 .Ed
 .Sh SEE ALSO
-.Xr ORespond3 3coda-c ,
 .Xr isa_ 3coda-c ,
-.Xr obj_ 3coda-c
+.Xr obj_ 3coda-c ,
+.Xr ORespond3 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/OisaClass.3coda-c --
@@ -2465,7 +2465,7 @@ Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 .Dt OS 3coda-c "Coda-C Library  Version 4.0"
 .Os Multiplatform
 .Sh NAME
-.Nm Os
+.Nm \&Os
 .Nd make a string constant object
 .Sh LIBRARY
 coda-c
@@ -2575,8 +2575,8 @@ cleanO Pointer p=Pointer_Value(Os("x"));
 printf("%d %s\en",Pointer_count(p),(char *)p[0]);
 .Ed
 .Sh SEE ALSO
-.Xr Pointer_NewBlock 3coda-c ,
 .Xr Pointer_length 3coda-c ,
+.Xr Pointer_NewBlock 3coda-c ,
 .Xr Root_get_count 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
@@ -2666,8 +2666,8 @@ printf("%d %d\en",Pointer_count(p),Pointer_count(one));
 .Ed
 .Sh SEE ALSO
 .Xr Array_get_count 3coda-c ,
-.Xr Pointer_NewBlock 3coda-c ,
-.Xr newO 3coda-c
+.Xr newO 3coda-c ,
+.Xr Pointer_NewBlock 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/Signature_dictionary.3coda-c --
@@ -2766,9 +2766,9 @@ These constants are the keys used to find virtual functions.
 .Fn codac_sig
 calls it when a function is registered.
 .Sh SEE ALSO
+.Xr codac_sig 3coda-c ,
 .Xr Signature_dictionary 3coda-c ,
-.Xr Signature_fromString 3coda-c ,
-.Xr codac_sig 3coda-c
+.Xr Signature_fromString 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/SubClassOk.3coda-c --
@@ -2794,11 +2794,6 @@ Each part of an object has a 16 byte header, and the next header stays aligned o
 A class that is only a base, with no subclass of its own in front of it, may have any storage size, so
 .Fn SubClassOk
 is not needed there.
-.Sh ERRORS
-The compile fails with the message "subclass object wrong size?" if the storage size is not a multiple of 8.
-Choose a storage type of the right size, such as
-.Vt huge ,
-a pointer, or a struct padded to a multiple of 8.
 .Sh EXAMPLES
 .Bd -literal -offset indent
 #include <coda-c.h>
@@ -2816,6 +2811,11 @@ int main(void) {
 	printf("%d\en",sizeO(s));
 	}
 .Ed
+.Sh ERRORS
+The compile fails with the message "subclass object wrong size?" if the storage size is not a multiple of 8.
+Choose a storage type of the right size, such as
+.Vt huge ,
+a pointer, or a struct padded to a multiple of 8.
 .Sh SEE ALSO
 .Xr isa_ 3coda-c ,
 .Xr obj_ 3coda-c
@@ -2880,19 +2880,19 @@ with no object header and no retain count.
 Release it with
 .Fn freeC .
 Use it for blocks larger than an object may be or that need not be an object.
-.Sh ERRORS
-The program aborts with a message if the memory cannot be allocated, so the result is never
-.Dv NULL .
 .Sh EXAMPLES
 .Bd -literal -offset indent
 char *p=allocC(64);
 printf("%d\en",p[63]);
 freeC(p);
 .Ed
+.Sh ERRORS
+The program aborts with a message if the memory cannot be allocated, so the result is never
+.Dv NULL .
 .Sh SEE ALSO
 .Xr calloc 3 ,
-.Xr Memory_alocO 3coda-c ,
-.Xr freeC 3coda-c
+.Xr freeC 3coda-c ,
+.Xr Memory_alocO 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/alocO.3coda-c --
@@ -2992,9 +2992,9 @@ huge before=Object_Counter;
 printf("%d\en",(int)(Object_Counter-before));
 .Ed
 .Sh SEE ALSO
-.Xr Memory_free 3coda-c ,
 .Xr cleanC 3coda-c ,
-.Xr freeC 3coda-c
+.Xr freeC 3coda-c ,
+.Xr Memory_free 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/clean_C.3coda-c --
@@ -3026,9 +3026,9 @@ It is normally called through the
 .Fn CodaSig
 macro, which the method$() macro uses, so programs do not usually call it.
 .Sh SEE ALSO
+.Xr obj_ 3coda-c ,
 .Xr ORespond3 3coda-c ,
-.Xr Signature_register 3coda-c ,
-.Xr obj_ 3coda-c
+.Xr Signature_register 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/countO.3coda-c --
@@ -3228,8 +3228,8 @@ int main(void) {
 	}
 .Ed
 .Sh SEE ALSO
-.Xr SubClassOk 3coda-c ,
-.Xr obj_ 3coda-c
+.Xr obj_ 3coda-c ,
+.Xr SubClassOk 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/keepO.3coda-c --
@@ -3276,21 +3276,21 @@ The new object.
 The caller must release it with
 .Fn freeO ,
 or declare it with cleanO.
-.Sh ERRORS
-The program aborts with a message if the object would be larger than
-.Fn Memory_alocO_max
-bytes or if memory cannot be allocated.
 .Sh EXAMPLES
 .Bd -literal -offset indent
 cleanO Array list=newO(Array);
 cleanO Obj slots=newOC(Pointer,3);
 printf("%d %d\en",Array_count(list),Pointer_count(slots));
 .Ed
+.Sh ERRORS
+The program aborts with a message if the object would be larger than
+.Fn Memory_alocO_max
+bytes or if memory cannot be allocated.
 .Sh SEE ALSO
+.Xr cleanO 3coda-c ,
 .Xr Memory_alocO 3coda-c ,
 .Xr Memory_free 3coda-c ,
-.Xr Memory_newO 3coda-c ,
-.Xr cleanO 3coda-c
+.Xr Memory_newO 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/newOC.3coda-c --
@@ -3345,23 +3345,12 @@ implements
 or
 .Dv NULL
 if it does not, and never aborts.
-.Sh RETURN VALUES
-What the virtual function returns, with the type it was declared to return.
-.Sh ERRORS
-The program aborts with a message naming the class and the function if the object, or for
-.Fn super_
-its superclasses, do not implement
-.Fa SEL .
-An
-.Fa object
-of
-.Dv NULL
-is treated as an object of class
-.Vt Void .
 .Sh NOTES
 The signature must be declared before the first use of
 .Fa SEL .
 A virtual function receives the object as its first argument, typed as the class that implements it, which for a subclass object may be an inner part of the whole object.
+.Sh RETURN VALUES
+What the virtual function returns, with the type it was declared to return.
 .Sh EXAMPLES
 .Bd -literal -offset indent
 #include <coda-c.h>
@@ -3388,11 +3377,22 @@ int main(void) {
 	printf("%d %d\en",OResponds(d,greet)!=0,OResponds(a,Info)!=0);
 	}
 .Ed
+.Sh ERRORS
+The program aborts with a message naming the class and the function if the object, or for
+.Fn super_
+its superclasses, do not implement
+.Fa SEL .
+An
+.Fa object
+of
+.Dv NULL
+is treated as an object of class
+.Vt Void .
 .Sh SEE ALSO
+.Xr isa_ 3coda-c ,
 .Xr ORespond3 3coda-c ,
 .Xr OResponds 3coda-c ,
-.Xr SubClassOk 3coda-c ,
-.Xr isa_ 3coda-c
+.Xr SubClassOk 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/setO.3coda-c --
@@ -3440,9 +3440,9 @@ printf("%s\en",name);
 freeO(name);
 .Ed
 .Sh SEE ALSO
+.Xr cleanO 3coda-c ,
 .Xr Memory_free 3coda-c ,
-.Xr Memory_keep 3coda-c ,
-.Xr cleanO 3coda-c
+.Xr Memory_keep 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/setO_take.3coda-c --

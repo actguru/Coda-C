@@ -208,34 +208,40 @@ def synopsis(header, e):
         out.append((d[0], nm, d[1]))                      # macro alias: same signature as the function
     return out
 
+def mdesc(nm):
+    """Escape a macro argument that mandoc would take for a macro name, such as Os."""
+    return "\\&" + nm if re.fullmatch(r"[A-Z][a-z]", nm) else nm
+
 def render_man(e, sig, version, date):
     L = [".Dd " + date, '.Dt %s 3coda-c "Coda-C Library  Version %s"' % (e.name.upper(), version),
          ".Os Multiplatform", ".Sh NAME"]
     for i, nm in enumerate(e.names):
-        L.append(".Nm %s%s" % (nm, " ," if i < len(e.names) - 1 else ""))
+        L.append(".Nm %s%s" % (mdesc(nm), " ," if i < len(e.names) - 1 else ""))
     L += [".Nd " + e.summary, ".Sh LIBRARY", "coda-c", ".Sh SYNOPSIS", ".In coda-c.h"]
     for ret, nm, params in sig:
         if nm is None:
             L += [".Bd -literal -offset indent", params.replace("\\", "\\e"), ".Ed"]; continue
         if ret: L.append(".Ft " + ret)
         L.append(".Fn %s %s" % (nm, " ".join('"%s"' % p if " " in p else p for p in params)))
-    for title, key in (("DESCRIPTION", "description"), ("RETURN VALUES", "returns"),
-                       ("ERRORS", "errors"), ("NOTES", "notes")):
+    def section(title, key):
         if key in e.blocks:
             L.append(".Sh " + title)
             for i, par in enumerate(paragraphs(e.blocks[key])):
                 if i: L.append(".Pp")
-                L += to_mdoc(par)
+                L.extend(to_mdoc(par))
+    # conventional mdoc order (mandoc -Tlint): DESCRIPTION, NOTES, RETURN VALUES, EXAMPLES, ERRORS, SEE ALSO
+    section("DESCRIPTION", "description"); section("NOTES", "notes"); section("RETURN VALUES", "returns")
     if "example" in e.blocks:
         L += [".Sh EXAMPLES", ".Bd -literal -offset indent"]
         L += [("\\&" + l if l[:1] in ".'" else l).replace("\\", "\\e") if l else "" for l in e.blocks["example"]]
         L.append(".Ed")
+    section("ERRORS", "errors")
     if e.see:
         L.append(".Sh SEE ALSO")
         refs = [(s[len("outside:"):] if s.startswith("outside:") else s + "(3coda-c)") for s in e.see]
-        pairs = sorted({(r.split("(")[1][:-1], r.split("(")[0]) for r in refs})   # mdoc style: by section, then name
+        pairs = sorted({(r.split("(")[1][:-1], r.split("(")[0]) for r in refs}, key=lambda p: (p[0], p[1].lower()))   # mdoc style: by section, then name, ignoring case (mandoc -Tlint)
         for i, (sec, nm) in enumerate(pairs):
-            L.append(".Xr %s %s%s" % (nm, sec, " ," if i < len(pairs) - 1 else ""))
+            L.append(".Xr %s %s%s" % (mdesc(nm), sec, " ," if i < len(pairs) - 1 else ""))
     L += [".Sh COPYRIGHT", "Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved."]
     return "\n".join(L) + "\n"
 
