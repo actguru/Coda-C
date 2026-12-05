@@ -3,9 +3,9 @@
 
 ============================================================
 
-## 4.0 (2026-12-14) CURRENT TEST VERSION
+## 4.0 (2026-12-04) CURRENT VERSION
  
-### 🟢 Abort reductions, replace: Coda-C_MAN.pdf with man pages
+### 🟢 Replace: Coda-C_MAN.pdf with man pages
 
 ============================================================
 
