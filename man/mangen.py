@@ -130,10 +130,20 @@ TOKEN = re.compile(r"^(?P<pre>)(?P<body>\{[^}]+\}|\[[^\]]+\]|\w+\(\)|NULL|`[^`]+
 def to_mdoc(par):
     """One paragraph of markup -> mdoc lines."""
     out, plain = [], []
+    ABBREV = {"e.g.", "i.e.", "etc.", "vs."}
     def flush():
         if plain:
-            line = " ".join(plain); plain.clear()
-            out.append(("\\&" + line) if line[0] in ".'" else line)
+            # mdoc style: a new sentence starts on a new line, or mandoc -Tlint warns
+            lines, cur = [], []
+            for i, w in enumerate(plain):
+                cur.append(w)
+                nxt = plain[i + 1] if i + 1 < len(plain) else ""
+                if w[-1:] in ".!?" and len(w) > 1 and w not in ABBREV and nxt[:1].isupper():
+                    lines.append(" ".join(cur)); cur = []
+            if cur: lines.append(" ".join(cur))
+            plain.clear()
+            for line in lines:
+                out.append(("\\&" + line) if line[0] in ".'" else line)
     for tok in par.split():
         m = TOKEN.match(tok)
         if not m:
@@ -223,9 +233,9 @@ def render_man(e, sig, version, date):
     if e.see:
         L.append(".Sh SEE ALSO")
         refs = [(s[len("outside:"):] if s.startswith("outside:") else s + "(3coda-c)") for s in e.see]
-        for i, r in enumerate(refs):
-            nm, sec = r.split("(")
-            L.append(".Xr %s %s%s" % (nm, sec[:-1], " ," if i < len(refs) - 1 else ""))
+        pairs = sorted({(r.split("(")[1][:-1], r.split("(")[0]) for r in refs})   # mdoc style: by section, then name
+        for i, (sec, nm) in enumerate(pairs):
+            L.append(".Xr %s %s%s" % (nm, sec, " ," if i < len(pairs) - 1 else ""))
     L += [".Sh COPYRIGHT", "Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved."]
     return "\n".join(L) + "\n"
 
