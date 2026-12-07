@@ -1,4 +1,5 @@
 // Adding a destructor to a class
+	#define CODA_C_RAW 1 // short macros defined
 	#include <coda-c.h>
 
 	struct Person_ { Char name; int age; };

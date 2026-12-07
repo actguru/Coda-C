@@ -1,5 +1,6 @@
 // Coda-C subclass examples
 
+	#define CODA_C_RAW 1 // short macros defined
 	#include <coda-c.h> // shapes.c  08/20/2026
 	#include <math.h>
 

@@ -1,6 +1,5 @@
 // Calling superclass virtual functions
 
-	#define CODA_BASIC 1 // remove macros
 	#include <coda-c.h>
 	int cc_toCap(int c)    { return( c>='a' && c<='z' ? c-32 : c); }
 	void cs_cap(char *str) { while(*str) { *str =cc_toCap(*str); ++str; } }
