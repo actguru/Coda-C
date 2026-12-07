@@ -240,7 +240,7 @@ see: Array_takeObject Array_insertAt Array_subInt Memory_free
 description:
   Appends {obj} to {self}. The array keeps its own reference, so the caller still owns its reference and must release it. To hand the caller's reference to the array instead, use Array_takeObject(). Array_add() is a macro for Array_addObject().
 returns:
-  true. Appending cannot fail.
+  nothing. Appending cannot fail.
 example:
   cleanO Array a=newO(Array);
   cleanO Char s=Char_Value("one");
@@ -356,15 +356,16 @@ see: Array_removeLast Array_removeBlock
 description:
   Removes all elements of {self}, releasing each one from the last to the first. It works on arrays of any size.
 returns:
-  true if elements were removed, false if the array was already empty.
+  nothing. An empty array is left as it is.
 example:
   cleanO Array a=newO(Array);
   Array_add(a,Os("a")); Array_add(a,Os("b"));
-  int ok1=Array_removeAll(a);
-  int ok2=Array_removeAll(a);
-  printf("%d %d %d\n",ok1,ok2,Array_count(a));
+  int before=Array_count(a);
+  Array_removeAll(a);
+  Array_removeAll(a);
+  printf("%d %d\n",before,Array_count(a));
 expect:
-  1 0 0
+  2 0
 
 @Array_removeObject
 group: Array
