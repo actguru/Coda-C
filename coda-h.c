@@ -24,6 +24,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 
 	#define _GNU_SOURCE 1
 
+	#define CODA_C_RAW  1
 	#include "./coda-c.h"
 	#define defer_call(fun,ptr) $CLEANUP(defer_call_cleanup) \
 		pointer OBind1_2M(defer_,__LINE__)[2]={fun,ptr}; \

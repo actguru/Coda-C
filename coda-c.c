@@ -38,6 +38,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 	#define QCopyYears	"2026"
 	#define QVersion	"4.0"
 
+	#define CODA_C_RAW  1
 	#include "./coda-c.h"
 bool CArray_insertAt(CArray self,int index,Obj obj);
 void Array_dtor(Array self);
@@ -129,6 +130,7 @@ static void CArray_Smaller(CArray dest) {
 	}
 
 bool Array_removeBlock(Array self,int dix,int count) {
+	if (count==0) return(1);
 	if (count<1) return(0);
 	if (!(dix>=0 && dix+count<=_ count)) return(0);
 
@@ -241,14 +243,14 @@ pointer $(rawAddress) {
 	}
 
 #undef class
-typedef Obj  OSig(addObject)(Obj array,Obj obj) ;               sig_(addObject);
-typedef Obj  OSig(subInt)(Obj array,int ix) ;                   sig_(subInt);
-typedef int  OSig(removeObject)(Obj array,Obj obj) ;            sig_(removeObject);
-typedef bool OSig(removeLast)(Obj array) ;                      sig_(removeLast);
-typedef void OSig(removeAll)(Obj array) ;                       sig_(removeAll);
-typedef Char OSig(ToDelimiter)(Obj container,int index) ;       sig_(ToDelimiter);
-typedef Char OSig(ToStringSub)(Obj container,int index) ;       sig_(ToStringSub);
-typedef Obj  OSig(NewBlock)(Obj proto,int count,pointer data) ; sig_(NewBlock);
+	typedef void OSig$(addObject,Obj obj) ;
+	typedef Obj  OSig$(subInt,int ix) ;
+	typedef int  OSig$(removeObject,Obj obj) ;
+	typedef bool OSig$(removeLast) ;
+	typedef void OSig$(removeAll) ;
+	typedef Char OSig$(ToDelimiter,int index) ;
+	typedef Char OSig$(ToStringSub,int index) ;
+	typedef Obj  OSig$(NewBlock,int count,pointer data) ;
 
 #define class Array
 
@@ -286,9 +288,9 @@ bool $(removeAt,int dix) {
 	return Array_removeBlock(self,dix,1);
 	}
 
-bool $(addObject,Obj obj) {
+void $(addObject,Obj obj) {
 	int4 nel=_$(get_count);
-	return _$(insertAt,nel,obj);
+	_$(insertAt,nel,obj);
 	}
 
 bool $(takeObject,Obj $CONSUMED obj) {
@@ -323,8 +325,8 @@ int $(removeObject,Obj object) {
 	return(removed);
 	}
 
-bool $(removeAll) {
-	return Array_removeBlock(self,0,Array_count(self));
+void $(removeAll) {
+	Array_removeBlock(self,0,Array_count(self));
 	}
 
 method$(Char,ToDelimiter,int index) {
@@ -1088,8 +1090,18 @@ void Memory_free(Obj obj) {
 	if (!obj) return;
 	if (isOs(obj)) return;
 	CodaStructMeta *meta=obj2meta0(obj);
+
+#if _WIN32
 	if (!meta->count) return;
 	int count= --meta->count;
+#else
+	unsigned short seen=atomic_load_explicit(&meta->count,memory_order_relaxed);
+	do { if (!seen) return; }
+	while (!atomic_compare_exchange_weak_explicit(&meta->count,&seen,(unsigned short)(seen-1),
+		memory_order_acq_rel,memory_order_relaxed));
+	int count=seen-1;
+#endif
+
 	if (count==0) {
 		CodaStructMeta *ptr=meta;
 		for(int j=0;ptr && j<CodaMaxMeta;ptr=Memory_metanext(ptr),++j) {
@@ -1111,7 +1123,14 @@ Obj Memory_keep(Obj obj) {
 	if (!obj) return(obj);
 	if (isOs(obj)) return(obj);
 	CodaStructMeta *meta=obj2meta0(obj);
+#if _WIN32
 	if (meta->count) ++meta->count;
+#else
+	unsigned short seen=atomic_load_explicit(&meta->count,memory_order_relaxed);
+	do { if (!seen) return(obj); }
+	while (!atomic_compare_exchange_weak_explicit(&meta->count,&seen,(unsigned short)(seen+1),
+		memory_order_relaxed,memory_order_relaxed));
+#endif
 	return(obj);
 	}
 

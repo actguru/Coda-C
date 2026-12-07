@@ -187,7 +187,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 #define CodaClass_Zerok() enum { OBind1_2M(class,bits)=bits_Zerok }
 #define CodaClassTransC() CodaClassZeros(dtor,itor,kize,etor,ekeep); CodaClass_Trans()
 
-#if !CODA_BASIC
+#if CODA_C_RAW
 	#define ei else if
 	#define $(sig,...) OBind1_2M(class,sig)(class self,##__VA_ARGS__)
 	#define _$(sig,...) OBind1_2M(class,sig)(self,##__VA_ARGS__)
@@ -246,14 +246,14 @@ CodaClassDef(Pointer,pointer,Root);
 	extern ConstChar sig_get_name;
 CodaClassDef(Root,void,0);
 CodaClassDef(Void,void,0);
-	typedef Obj  OSig(addObject)(Obj array,Obj obj) ;
-	typedef Obj  OSig(subInt)(Obj array,int ix) ;
-	typedef int  OSig(removeObject)(Obj array,Obj obj) ;
-	typedef bool OSig(removeLast)(Obj array) ;
-	typedef void OSig(removeAll)(Obj array) ;
-	typedef Char OSig(ToDelimiter)(Obj container,int index) ;
-	typedef Char OSig(ToStringSub)(Obj container,int index) ;
-	typedef Obj  OSig(NewBlock)(Obj proto,int count,pointer data) ;
+	typedef void OSig(addObject)(Obj,Obj obj);
+	typedef Obj  OSig(subInt)(Obj,int ix);
+	typedef int  OSig(removeObject)(Obj,Obj obj);
+	typedef bool OSig(removeLast)(Obj);
+	typedef void OSig(removeAll)(Obj);
+	typedef Char OSig(ToDelimiter)(Obj,int index);
+	typedef Char OSig(ToStringSub)(Obj,int index);
+	typedef Obj  OSig(NewBlock)(Obj,int count,pointer data);
 	typedef Char OSig(ToString)(Obj obj);
 	typedef Obj  OSig(FromString)(Obj proto,char *str);
 	typedef void OSig(setKey)(Obj dict,char *key,Obj obj) ;
@@ -328,12 +328,12 @@ Array Array_NewBlock(Array proto,int count,pointer block);
 bool Array_insertBlock(Array self,int index,int count,pointer block);
 bool Array_insertAt(Array self,int index,Obj obj);
 bool Array_removeAt(Array self,int dix);
-bool Array_addObject(Array self,Obj obj);
+void Array_addObject(Array self,Obj obj);
 bool Array_takeObject(Array self,Obj $CONSUMED obj);
 bool Array_removeLast(Array self);
 bool Array_replaceAt(Array self,int ix,Obj obj);
 int Array_removeObject(Array self,Obj object);
-bool Array_removeAll(Array self);
+void Array_removeAll(Array self);
 void Array_set_name(Array self,char* name);
 Char Array_get_name(Array self);
 #define Array_name Array_get_name

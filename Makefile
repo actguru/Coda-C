@@ -1,4 +1,4 @@
-# Apple, Linux, Windows (has install issues) # 08/15/2026
+# Apple, Linux, Windows (has install issues) # 12/07/2026
 
 .PHONY: default all clean install uninstall test check man man-check
 
@@ -113,7 +113,7 @@ man-check:
 clean:
 	rm -f $(OFILES) $(ARCHIVE) $(THELIB).dylib
 	rm -f $(THELIB).so $(THELIB).so.$(MAJOR)
-	rm -f $(UTIL) $(UTIL).o $(UTIL).exe # $(MAKE) -C man clean # ? maybe
+	rm -f $(UTIL) $(UTIL).o $(UTIL).exe # man clean ?
 
 INSTALL ?= cp -a
 

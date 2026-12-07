@@ -31,7 +31,6 @@ report less information while processing
 check headers lines for white at end of lines (*.h)
 .El
 .Pp
-.sp
 If the keyword \fI"PRIVATE"\fR also appears on a line used to generate definitions, then these definitions
 will be directed to the file \fIcoda_private.H\fR.
 .sp
