@@ -736,9 +736,9 @@ cleanO Char s=Char_F("%s is %d",cs_length("coda")?"coda":"",4);
 printf("%s\en",s);
 .Ed
 .Sh SEE ALSO
+.Xr \&Os 3coda-c ,
 .Xr Char_Value 3coda-c ,
-.Xr Msg_ 3coda-c ,
-.Xr \&Os 3coda-c
+.Xr Msg_ 3coda-c
 .Sh COPYRIGHT
 Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved.
 -- man3/Char_Value.3coda-c --

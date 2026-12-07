@@ -239,7 +239,7 @@ def render_man(e, sig, version, date):
     if e.see:
         L.append(".Sh SEE ALSO")
         refs = [(s[len("outside:"):] if s.startswith("outside:") else s + "(3coda-c)") for s in e.see]
-        pairs = sorted({(r.split("(")[1][:-1], r.split("(")[0]) for r in refs}, key=lambda p: (p[0], p[1].lower()))   # mdoc style: by section, then name, ignoring case (mandoc -Tlint)
+        pairs = sorted({(r.split("(")[1][:-1], r.split("(")[0]) for r in refs}, key=lambda p: (p[0], mdesc(p[1]).lower()))   # mdoc style: by section, then name, ignoring case (mandoc -Tlint)
         for i, (sec, nm) in enumerate(pairs):
             L.append(".Xr %s %s%s" % (mdesc(nm), sec, " ," if i < len(pairs) - 1 else ""))
     L += [".Sh COPYRIGHT", "Copyright (c) 2019-2026, Stephen M. Jones, All rights reserved."]
