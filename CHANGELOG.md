@@ -3,7 +3,7 @@
 
 ============================================================
 
-## 4.0f (2026-12-07) CURRENT VERSION
+## 4.0g (2026-12-07) CURRENT VERSION
  
 ### 🟢 Fix function casting, mandoc alignment
 

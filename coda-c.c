@@ -130,9 +130,9 @@ static void CArray_Smaller(CArray dest) {
 	}
 
 bool Array_removeBlock(Array self,int dix,int count) {
-	if (count==0) return(1);
-	if (count<1) return(0);
 	if (!(dix>=0 && dix+count<=_ count)) return(0);
+	if (count==0) return(1);
+	if (count<0) return(0);
 
 	Pointer vec=eleAddr(self,dix);
 	Obj single=0; Pointer delayed=0;
