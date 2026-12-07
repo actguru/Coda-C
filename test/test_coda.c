@@ -873,12 +873,41 @@ static void test_array_block_bad_range_returns_false(void) {
 static void test_array_return_values(void) {
 	cleanO Array a=newO(Array);
 	CHECK(!Array_removeLast(a));                   // empty
-	// CHECK(!Array_removeAll(a));                    // nothing removed
-	// CHECK(Array_add(a,Os("x")));
-	CHECK(Array_take(a,Char_Value("y")));
-	CHECK(Array_removeLast(a));
-	// CHECK(Array_removeAll(a));
+	Array_removeAll(a);                            // empty: no effect
 	CHECK_EQ(Array_count(a),0);
+	Array_add(a,Os("x"));
+	CHECK_EQ(Array_count(a),1);
+	CHECK(Array_take(a,Char_Value("y")));
+	CHECK_EQ(Array_count(a),2);
+	CHECK(Array_removeLast(a));
+	CHECK_EQ(Array_count(a),1);
+	Array_removeAll(a);
+	CHECK_EQ(Array_count(a),0);
+	}
+
+// addObject and removeAll return void: add and remove through the virtual interface, and check retain counts.
+static void test_array_void_add_remove_all(void) {
+	cleanO Array a=newO(Array);
+	cleanO Char s=Char_Value("one");
+	Array_add(a,s);
+	CHECK_EQ(countO(s),2);                         // add retains
+	obj_(addObject,a,s);
+	CHECK_EQ(Array_count(a),2);
+	CHECK_EQ(countO(s),3);                         // virtual add retains too
+	obj_(removeAll,a);
+	CHECK_EQ(Array_count(a),0);
+	CHECK_EQ(countO(s),1);                         // removeAll released both
+	obj_(removeAll,a);                             // empty: still fine
+	CHECK_EQ(Array_count(a),0);
+	}
+
+static void test_array_remove_block_zero_count(void) {
+	cleanO Array a=newO(Array);
+	Array_add(a,Os("x"));
+	CHECK(Array_removeBlock(a,0,0));  CHECK(Array_removeBlock(a,1,0));   // zero count at a valid index is ok
+	CHECK(!Array_removeBlock(a,2,0)); CHECK(!Array_removeBlock(a,-1,0)); // invalid index still fails
+	CHECK(!Array_removeBlock(a,0,-1));
+	CHECK_EQ(Array_count(a),1);
 	}
 
 // ---------------------------------------------------------------- large arrays
@@ -945,6 +974,7 @@ int main(int argc,char **argv) {
 	RUN(test_array_block_ops); RUN(test_array_remove_block_destroys_in_reverse); RUN(test_array_newblock);
 	RUN(test_array_name_and_set); RUN(test_array_join); RUN(test_array_info_and_tostring); RUN(test_array_nested);
 	RUN(test_array_bad_index_returns_false); RUN(test_array_block_bad_range_returns_false); RUN(test_array_return_values);
+	RUN(test_array_void_add_remove_all); RUN(test_array_remove_block_zero_count);
 	RUN(test_array_large_remove_all_below_object_limit);
 	// Dictionary
 	RUN(test_dict_basic); RUN(test_dict_set_retains_take_consumes); RUN(test_dict_remove_key);
