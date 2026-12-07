@@ -97,6 +97,7 @@ This was checked with the two files below. `sub.c` was compiled once. `base.c` w
 `base.c`, compiled with and without `-DBIG`:
 
 ```c
+#define CODA_C_RAW 1
 #include <coda-c.h>
 typedef int OSig$(val,int x);
 #ifdef BIG

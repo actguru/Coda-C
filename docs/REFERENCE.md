@@ -31,13 +31,13 @@ See also: [`Array_addObject`](#array_addobject-array_add), [`Array_subInt`](#arr
 Add an object to the end of an array.
 
 ```c
-bool Array_addObject(Array self, Obj obj);
-bool Array_add(Array self, Obj obj);
+void Array_addObject(Array self, Obj obj);
+void Array_add(Array self, Obj obj);
 ```
 
 Appends `obj` to `self`. The array keeps its own reference, so the caller still owns its reference and must release it. To hand the caller's reference to the array instead, use `Array_takeObject()`. `Array_add()` is a macro for `Array_addObject()`.
 
-**Returns.** true. Appending cannot fail.
+**Returns.** nothing. Appending cannot fail.
 
 ```c
 cleanO Array a=newO(Array);
@@ -183,19 +183,20 @@ See also: [`Array_removeAt`](#array_removeat), [`Array_removeAll`](#array_remove
 Remove every element of an array.
 
 ```c
-bool Array_removeAll(Array self);
+void Array_removeAll(Array self);
 ```
 
 Removes all elements of `self`, releasing each one from the last to the first. It works on arrays of any size.
 
-**Returns.** true if elements were removed, false if the array was already empty.
+**Returns.** nothing. An empty array is left as it is.
 
 ```c
 cleanO Array a=newO(Array);
 Array_add(a,Os("a")); Array_add(a,Os("b"));
-int ok1=Array_removeAll(a);
-int ok2=Array_removeAll(a);
-printf("%d %d %d\n",ok1,ok2,Array_count(a));
+int before=Array_count(a);
+Array_removeAll(a);
+Array_removeAll(a);
+printf("%d %d\n",before,Array_count(a));
 ```
 
 See also: [`Array_removeLast`](#array_removelast), [`Array_removeBlock`](#array_removeblock)

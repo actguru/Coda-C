@@ -103,14 +103,14 @@ Char Array_Join(Array array,char *delimiter);
 ```c
 int Array_get_count(Array self);
 Obj Array_subInt(Array self,int ix);
-bool Array_addObject(Array self,Obj obj);
+void Array_addObject(Array self,Obj obj);
 bool Array_takeObject(Array self,Obj $CONSUMED obj);
 bool Array_insertAt(Array self,int index,Obj obj);
 bool Array_replaceAt(Array self,int ix,Obj obj);
 bool Array_removeAt(Array self,int dix);
 bool Array_removeLast(Array self);
 int Array_removeObject(Array self,Obj object);
-bool Array_removeAll(Array self);
+void Array_removeAll(Array self);
 bool Array_insertBlock(Array self,int index,int count,pointer block);
 bool Array_takeBlock(Array self,int index,int count,pointer block);
 bool Array_removeBlock(Array self,int dix,int count);
@@ -127,14 +127,14 @@ Char Array_Diag(Array array);
 | --- | --- |
 | `Array_get_count` (`Array_count`) | Number of elements. `0` for a `NULL` array. |
 | `Array_subInt` (`Array_sub`) | Element at `ix`, or `NULL` when `ix` is out of range. |
-| `Array_addObject` (`Array_add`) | Appends and **retains**. Returns `true`. `NULL` elements are accepted. |
+| `Array_addObject` (`Array_add`) | Appends and **retains**. Returns nothing. `NULL` elements are accepted. |
 | `Array_takeObject` (`Array_take`) | Appends and **takes** your reference. |
 | `Array_insertAt` | Inserts at `index` (0 through the count) and **retains**. Returns `false`, and retains nothing, for any other index. |
 | `Array_replaceAt` | Replaces element `ix`: retains the new object and releases the old. Returns `false`, changing nothing, if `ix` is not valid. |
 | `Array_removeAt` | Removes and releases the element at `dix`. Returns `false` if `dix` is not valid. |
 | `Array_removeLast` | Removes and releases the last element. Returns `false` on an empty array. |
 | `Array_removeObject` | Removes every element equal to `object` (same address). Returns how many. |
-| `Array_removeAll` | Removes and releases every element. Returns `false` if the array was already empty. |
+| `Array_removeAll` | Removes and releases every element. Returns nothing; an empty array is left as it is. |
 | `Array_insertBlock` / `Array_takeBlock` | Insert `count` pointers from `block` at `index`, retaining them or taking them. Return `false` if `count` is less than 1 or `index` is not valid. |
 | `Array_removeBlock` | Removes `count` elements starting at `dix`. Elements are released last to first. Returns `false` if the range is not valid or `count` is less than 1. |
 | `Array_NewBlock` | **New** array from a block of pointers. A `proto` of `NULL` makes an `Array`; pass a `CArray` object for a raw one. |
@@ -277,7 +277,7 @@ A signature is identified by the address of its `sig_name` key, so define it in 
 | `self$` | Inside a class, `self` located to this class's part of a subclass object. |
 | `sizeat(type)` | `sizeof` of the object a pointer type refers to. |
 
-Shorthand available unless you define `CODA_BASIC`: `$(name,args)`, `_` (for `self->`), `_$(name,args)` (call `Class_name(self,args)`), and `ei` (for `else if`).
+Shorthand available only if you define `CODA_C_RAW` before including the header: `$(name,args)`, `_` (for `self->`), `_$(name,args)` (call `Class_name(self,args)`), and `ei` (for `else if`).
 
 For the hooks (`dtor`, `itor`, `etor`, `ekeep`, `kize`, `bits`) see [OBJECT_MODEL.md](OBJECT_MODEL.md#classes-and-subclasses).
 

@@ -74,7 +74,8 @@ These are gentler:
 | --- | --- |
 | `Array_sub` past either end | `NULL` |
 | `Array_insertAt`, `Array_replaceAt`, `Array_removeAt`, `Array_removeBlock`, `Array_insertBlock`, `Array_takeBlock` with an invalid index | `false`, nothing changes and nothing is retained |
-| `Array_removeLast`, `Array_removeAll` on an empty array | `false` |
+| `Array_removeLast` on an empty array | `false` |
+| `Array_removeAll` on an empty array | no effect |
 | `Dict_sub` for a missing key | `NULL` |
 | `Dictionary_removeKey` for a missing key | `false` |
 | `freeO(NULL)`, `keepO(NULL)` | no effect |
@@ -168,7 +169,7 @@ Classes in a shared library loaded with `dlopen` register themselves and work li
 
 ## Naming
 
-Class functions use the name `Class_function`, so class and function names share the global namespace of your program. The macro `class` is defined only between `#define class Name` and `#undef class`, so keep those pairs around every class definition. Use `CODA_BASIC` if `$`, `_` or `ei` collide with your code.
+Class functions use the name `Class_function`, so class and function names share the global namespace of your program. The macro `class` is defined only between `#define class Name` and `#undef class`, so keep those pairs around every class definition. The short macros `$`, `_`, `_$` and `ei` are off by default, so they cannot collide with your code unless you define `CODA_C_RAW`.
 
 ## Known issues
 

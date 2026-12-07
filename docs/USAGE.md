@@ -200,7 +200,7 @@ Points worth noting:
 
 - The functions that take an index (`Array_insertAt`, `Array_replaceAt`, `Array_removeAt`, `Array_removeBlock`, `Array_insertBlock`, `Array_takeBlock`) return `false` for an invalid index. They change nothing and do not retain the object you passed, so there is nothing to release. Check the result when the index comes from outside your program. Earlier builds aborted instead. `Array_insertAt` with an index equal to the count appends.
 - `Array_sub` is forgiving. An out-of-range index returns `NULL`.
-- `Array_removeLast` and `Array_removeAll` return `false` when there was nothing to remove.
+- `Array_removeLast` returns `false` when there was nothing to remove. `Array_removeAll` returns nothing and leaves an empty array as it is.
 - `Array_removeObject` compares by address and removes every match.
 - An array accepts `NULL` elements.
 - `Array_rawAddress` exposes the internal pointer vector, which is handy for `qsort`. The address is invalid once the array changes.
@@ -395,11 +395,12 @@ The pattern, in order:
 | `kize` | makes `newOC(class,n)` reserve `n` extra bytes instead of making an array of objects |
 | `bits` | marks special classes (see [OBJECT_MODEL.md](OBJECT_MODEL.md#class-bits)) |
 
-Inside a class, `$(name,args)` declares `Class_name(Class self,args)` and `_` stands for `self->`. So `_ owner` is `self->owner`.
+Define `CODA_C_RAW` before including the header to get the short macros `$`, `_`, `_$` and `ei`. Inside a class, `$(name,args)` declares `Class_name(Class self,args)` and `_` stands for `self->`. So `_ owner` is `self->owner`.
 
 The full program:
 
 ```c
+#define CODA_C_RAW 1                          // turns on the short macros $ _ _$ ei
 #include <coda-c.h>
 
 typedef Char OSig$(describe);                 // a virtual function: Char describe(Obj self)
@@ -514,13 +515,12 @@ Calling `obj_` with a signature the object does not implement aborts with a mess
 
 A signature is identified by its key constant, so define it once and declare it `extern ConstChar sig_name;` in other files. The [`coda-h`](CODA-H.md) generator does this for you.
 
-### Basic mode
+### Short macros are off by default
 
-If the short macros (`$`, `_`, `_$` and `ei`) clash with your own code, define `CODA_BASIC` before including the header. Everything else keeps working.
+The short macros (`$`, `_`, `_$` and `ei`) are not defined unless you define `CODA_C_RAW` before including the header, so they cannot clash with your own code. Everything else works without them.
 
 ```c
-#define CODA_BASIC 1                          // leaves out the short $ _ and ei macros
-#include <coda-c.h>
+#include <coda-c.h>                           // no CODA_C_RAW: the short $ _ and ei macros are not defined
 
 #define class Counter
 CodaClassZerosC();
