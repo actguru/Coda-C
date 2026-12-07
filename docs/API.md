@@ -19,6 +19,7 @@ Reference for Coda-C 4.0. Function declarations below are taken directly from `c
 
 - `Obj` is `void *`. A class name such as `Array` or `Char` is already a pointer type, so write `Array list;`, not `Array *list;`.
 - Functions are named `Class_function`. Many have a short alias, listed in the tables below.
+- In a public function name, a capital letter after the first underscore means the function returns a new `Obj`. `Array_NewBlock`, `Char_Value`, `Keyword_TakeItem` and `Root_Info` are examples; `Array_count` and `Memory_free` are not. See **New** below.
 - **New** means the function returns a new object with a retain count of 1. Release it with `freeO` or declare the variable `cleanO`. A few of these functions return a string constant in unusual cases (for example `ToContainer`), so always release results with `freeO`. It does nothing to a constant.
 - **Retains** means the callee keeps its own reference (`keepO`). **Takes** means the callee takes over your reference. Declarations mark taken arguments with `$CONSUMED`.
 - The `Array` functions that take an index return `false` for an invalid one and change nothing. Other misuse, listed in [LIMITS.md](LIMITS.md#errors-abort-the-program), aborts.
