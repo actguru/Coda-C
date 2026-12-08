@@ -1003,8 +1003,10 @@ Keyword Dictionary_keywordFromWord(char *word) {
 CArray Global_objectPointers=0;
 
 void Global_objectAddress(pointer address) {
+	coda_lockit();
 	if (!Global_objectPointers) Global_objectPointers=newO(CArray);
 	Array_addObject(Global_objectPointers,address);
+	coda_unlock();
 	}
 
 void Global_objectsZero(void) {
