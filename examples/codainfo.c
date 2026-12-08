@@ -4,7 +4,7 @@
 
 int main() {
 	printf("\n=== Coda-C Registered Classes\n");
-	Dict cd=Class_dictionary();
+	Dict cd=Class_dictionary_unlocked();
 	cleanO Pointer list=Dictionary_AllKeys(cd);
 	for(int j=0;j<Pointer_count(list);++j) {
 		char* key=list[j];
@@ -25,7 +25,7 @@ int main() {
 		}
 
 	printf("\n=== Coda-C Registered Signatures\n");
-	Dict sd=Signature_dictionary();
+	Dict sd=Signature_dictionary_unlocked();
 	cleanO Pointer sigs=Dictionary_AllKeys(sd);
 	for(int j=0;j<Pointer_count(sigs);++j) {
 		printf("%s(), ",sigs[j]);
@@ -34,7 +34,7 @@ int main() {
 	printf("\n");
 
 	printf("\n=== Coda-C Registered Versions\n");
-	Dict vd=Version_dictionary();
+	Dict vd=Version_dictionary_unlocked();
 	cleanO Pointer vers=Dictionary_AllKeys(vd);
 	for(int j=0;j<Pointer_count(vers);++j) {
 		char* key=vers[j];
