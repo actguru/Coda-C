@@ -1,6 +1,6 @@
 # Coda-C function reference
 
-Generated from `coda-c.h` 4.0 and the entries in `entries.txt` by `mangen.py`. Do not edit by hand.
+Generated from `coda-c.h` 4.1 and the entries in `entries.txt` by `mangen.py`. Do not edit by hand.
 
 ## Array
 
@@ -1334,7 +1334,7 @@ Create a new object of the same class as a template.
 Obj Memory_newO(Obj obj, int nel);
 ```
 
-`Memory_newO()` creates a new object of the same class as `obj`, with `nel` elements, or `nel` additional bytes for classes that keep their data in extra bytes. The template is often a class object, such as one found in `Class_dictionary()`. `newO()` and `newOC()` are macros that call it with the class object of a class name.
+`Memory_newO()` creates a new object of the same class as `obj`, with `nel` elements, or `nel` additional bytes for classes that keep their data in extra bytes. The template is often a class object, such as one found in `Class_dictionary_unlocked()`. `newO()` and `newOC()` are macros that call it with the class object of a class name.
 
 **Returns.** The new object, with a retain count of 1. The caller must release it with `freeO()`.
 
@@ -1720,24 +1720,26 @@ See also: [`Pointer_Value`](#pointer_value)
 
 ## Registry
 
-### `Class_dictionary`
+### `Class_dictionary_unlocked`
 
 Get the dictionary of registered classes.
 
 ```c
-CDictionary Class_dictionary(void);
+CDictionary Class_dictionary_unlocked(void);
 ```
 
-`Class_dictionary()` returns a dictionary of the class objects that have been registered, keyed by class name. The dictionary belongs to the library and is released by `Global_objectsZero()`.
+`Class_dictionary_unlocked()` returns a dictionary of the class objects that have been registered, keyed by class name. The dictionary belongs to the library and is released by `Global_objectsZero()`.
+
+The name says that the call does not use Coda_C_Locker. Read the dictionary only while no other thread is registering classes, or take your own lock around the read.
 
 **Returns.** A dictionary. It is not to be freed by the caller.
 
 ```c
-Dict cd=Class_dictionary();
+Dict cd=Class_dictionary_unlocked();
 printf("%d %d\n",Dict_sub(cd,"Array")!=0,Dict_sub(cd,"Nothing")!=0);
 ```
 
-See also: [`Class_register`](#class_register), [`Signature_dictionary`](#signature_dictionary)
+See also: [`Class_register`](#class_register), [`Signature_dictionary_unlocked`](#signature_dictionary_unlocked)
 
 ### `Class_register`
 
@@ -1747,25 +1749,31 @@ Record a class object.
 void Class_register(Obj obj);
 ```
 
-`Class_register()` stores a class object in `Class_dictionary()`. The `CodaClass()` macro calls it, so programs do not normally need to.
+`Class_register()` stores a class object in `Class_dictionary_unlocked()`. The `CodaClass()` macro calls it, so programs do not normally need to. It calls Coda_C_Locker around the change when a locker is installed.
+
+Coda_C_Locker is a pointer to a function that takes a bool: the library calls it with true before it changes or reads a registry and with false afterwards. It is declared in the header as extern void (*Coda_C_Locker)(bool lockit) and is 0 by default, so there is no locking and no cost. `Class_register()`, `Signature_register()`, `Signature_fromString()`, `codac_sig()`, `Version_register()` and `codac_versions()` use it. Set it to a function that locks and unlocks a mutex of your own, once, before other threads start or any plugin is loaded. The library never calls the hook from inside a locked region, so a plain non-recursive mutex is enough. Do not change the pointer while other threads may be registering.
+
+Classes that register in constructors before `main()` need no lock, because nothing else is running yet. The hook matters when a program loads plugins with `dlopen()` or registers classes after it has started threads. It protects registration only. Arrays, dictionaries and the dictionaries returned by `Class_dictionary_unlocked()` and its relatives have no locks.
 
 There is no function to remove a class. A shared library that defined a class must not be unloaded, because the dictionary would keep pointing into it.
 
-See also: [`Class_dictionary`](#class_dictionary)
+See also: [`Class_dictionary_unlocked`](#class_dictionary_unlocked), [`Signature_register`](#signature_register)
 
-### `Signature_dictionary`
+### `Signature_dictionary_unlocked`
 
 Get the dictionary of registered signatures.
 
 ```c
-CDictionary Signature_dictionary(void);
+CDictionary Signature_dictionary_unlocked(void);
 ```
 
-`Signature_dictionary()` returns a dictionary of the registered signature names. The signatures are the names of virtual functions, such as the one declared by OSig$(). The dictionary belongs to the library and is released by `Global_objectsZero()`.
+`Signature_dictionary_unlocked()` returns a dictionary of the registered signature names. The signatures are the names of virtual functions, such as the one declared by OSig$(). The dictionary belongs to the library and is released by `Global_objectsZero()`.
+
+The call does not use Coda_C_Locker. Read the dictionary only while no other thread is registering, or take your own lock around the read. `Signature_fromString()` does use the lock.
 
 **Returns.** A dictionary. It is not to be freed by the caller.
 
-See also: [`Signature_register`](#signature_register), [`Signature_fromString`](#signature_fromstring), [`Class_dictionary`](#class_dictionary)
+See also: [`Signature_register`](#signature_register), [`Signature_fromString`](#signature_fromstring), [`Class_dictionary_unlocked`](#class_dictionary_unlocked)
 
 ### `Signature_register`
 
@@ -1775,9 +1783,24 @@ Record a signature name.
 void Signature_register(Char sig);
 ```
 
-`Signature_register()` stores the signature string constant `sig` in `Signature_dictionary()`. These constants are the keys used to find virtual functions. `codac_sig()` calls it when a function is registered.
+`Signature_register()` stores the signature string constant `sig` in `Signature_dictionary_unlocked()`. These constants are the keys used to find virtual functions. `codac_sig()` calls it when a function is registered.
 
-See also: [`Signature_dictionary`](#signature_dictionary), [`Signature_fromString`](#signature_fromstring), [`codac_sig`](#codac_sig)
+It calls Coda_C_Locker around the change when a locker is installed (see `Class_register()`).
+
+```c
+#include <coda-c.h>
+static int depth=0, calls=0;
+static void locker(bool lockit) { if (lockit) { ++depth; ++calls; } else --depth; }
+int main(void) {
+	cleanO Char sig=Char_Value("example_sig");
+	Coda_C_Locker=locker;
+	Signature_register(sig);
+	Coda_C_Locker=0;
+	printf("%d %d\n",calls,depth);
+}
+```
+
+See also: [`Signature_dictionary_unlocked`](#signature_dictionary_unlocked), [`Signature_fromString`](#signature_fromstring), [`codac_sig`](#codac_sig)
 
 ### `Signature_fromString`
 
@@ -1804,7 +1827,7 @@ int main(void) {
 	}
 ```
 
-See also: [`Signature_register`](#signature_register), [`Signature_dictionary`](#signature_dictionary), [`ORespond3`](#orespond3)
+See also: [`Signature_register`](#signature_register), [`Signature_dictionary_unlocked`](#signature_dictionary_unlocked), [`ORespond3`](#orespond3)
 
 ### `codac_sig`
 

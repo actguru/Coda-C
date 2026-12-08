@@ -151,7 +151,9 @@ Some systems add `-fexceptions` to their default compiler flags, so the same cod
 
 ## Threads
 
-The retain count and `Object_Counter` are atomic, but sequences such as "check the count, then increment" are not, and `Array`, `Dictionary` and the class and signature registries have no locks. Treat objects as belonging to one thread at a time, or add your own locking around shared ones.
+The retain count and `Object_Counter` are atomic, and `keepO` and `freeO` update the count with a compare-and-swap loop. That makes retaining and releasing safe, but only for an object the caller already holds a reference to: retaining an object while another thread releases its last reference is still a race. `Array` and `Dictionary` have no locks. Treat objects as belonging to one thread at a time, or add your own locking around shared ones.
+
+The class, signature and version registries have an optional lock hook, `Coda_C_Locker`, which is `0` by default. Set it to a function that locks and unlocks your own mutex and the registration functions call it, so plugins can be loaded or classes registered from several threads. Classes that register in constructors before `main` need no lock, because nothing else is running yet. The hook covers registration only: `Class_dictionary_unlocked()` and its relatives hand back the raw dictionary, and `Global_objectAddress()` and `Global_objectsZero()` take no lock, so call them from one thread.
 
 ## Plugins
 

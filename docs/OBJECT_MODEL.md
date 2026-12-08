@@ -180,7 +180,7 @@ Because the key is compared by address, each signature must have exactly one def
 
 ## Class registration
 
-`CodaClass(...)` ends with a function marked as a constructor, so every class registers itself in `Class_dictionary()` before `main` runs. Signatures register in `Signature_dictionary()` the same way. The `examples/codainfo.c` program prints both.
+`CodaClass(...)` ends with a function marked as a constructor, so every class registers itself in `Class_dictionary_unlocked()` before `main` runs. Signatures register in `Signature_dictionary_unlocked()` the same way. The `examples/codainfo.c` program prints both.
 
 ### Loading classes from a plugin
 
@@ -215,16 +215,16 @@ extern ConstChar sig_val;
 CodaClassDef(Base,struct Base_,Root);
 void Base_set_a(Base self,int v);
 
-static int classes(void) { cleanO Pointer k=Dictionary_AllKeys(Class_dictionary()); return Pointer_count(k); }
+static int classes(void) { cleanO Pointer k=Dictionary_AllKeys(Class_dictionary_unlocked()); return Pointer_count(k); }
 
 int main(int argc,char **argv) {
 	int do_close=(argc>1); setvbuf(stdout,0,_IOLBF,0);
-	printf("classes before dlopen: %d, has Plugin: %d\n",classes(),Dict_sub(Class_dictionary(),"Plugin")!=0);
+	printf("classes before dlopen: %d, has Plugin: %d\n",classes(),Dict_sub(Class_dictionary_unlocked(),"Plugin")!=0);
 	void *h=dlopen("./plugin.so",RTLD_NOW|RTLD_GLOBAL);
 	if (!h) { printf("dlopen failed: %s\n",dlerror()); return 1; }
-	printf("classes after dlopen:  %d, has Plugin: %d\n",classes(),Dict_sub(Class_dictionary(),"Plugin")!=0);
+	printf("classes after dlopen:  %d, has Plugin: %d\n",classes(),Dict_sub(Class_dictionary_unlocked(),"Plugin")!=0);
 
-	Obj cls=Dict_sub(Class_dictionary(),"Plugin");           // find the class by name
+	Obj cls=Dict_sub(Class_dictionary_unlocked(),"Plugin");           // find the class by name
 	{ cleanO Obj o=Memory_newO(cls,1);                      // create an object of a class the host never saw
 	  Base b=spindleO(o,&Isa_Base); Base_set_a(b,7);
 	  Obj part=0; Char (*desc)(Obj)=ORespond3(o,Signature_fromString("describe"),&part,0,0);   // new signature, by name
@@ -233,8 +233,8 @@ int main(int argc,char **argv) {
 
 	if (do_close) {
 		dlclose(h);
-		printf("after dlclose: Plugin still registered: %d\n",Dict_sub(Class_dictionary(),"Plugin")!=0);
-		Obj stale=Dict_sub(Class_dictionary(),"Plugin");
+		printf("after dlclose: Plugin still registered: %d\n",Dict_sub(Class_dictionary_unlocked(),"Plugin")!=0);
+		Obj stale=Dict_sub(Class_dictionary_unlocked(),"Plugin");
 		fflush(stdout);
 		printf("touching the stale class record: %s\n",classO(stale)->kClass);   // reads unmapped memory?
 		}
@@ -260,10 +260,32 @@ kind=Plugin isa Base=1 val=1008 describe=Plugin part n=0
 
 Rules for plugins:
 
-- **Find a class by name with `Dict_sub(Class_dictionary(),"Name")`.** Create objects with `Memory_newO(classobject,1)`.
+- **Find a class by name with `Dict_sub(Class_dictionary_unlocked(),"Name")`.** Create objects with `Memory_newO(classobject,1)`.
 - **Look up a new signature by name with `Signature_fromString`.** The library matches a signature by its registered constant, not by the text, so `ORespond3(obj,"describe",...)` with an ordinary string literal aborts with "does not respond". Use `ORespond3(obj,Signature_fromString("describe"),&part,0,0)`. The result is the function pointer, and `part` is the object part to pass to it.
 - **Never unload a plugin that defined classes or signatures.** There is no unregister function. After `dlclose` the class record and the signature constants stay in the registries and point at unmapped memory, and the next use of them crashes (the test program died with a segmentation fault). Free every object of the plugin's classes, and keep the library loaded for the life of the process.
-- **Load plugins from one thread at a time.** The registries have no locks.
+- **Load plugins from one thread at a time, or install `Coda_C_Locker`.** The registries are not locked unless you set that hook (see below).
+
+### Loading plugins from several threads
+
+Classes that register in constructors before `main` need no lock. If threads may call `dlopen` or register classes while others run, install a lock hook once, at the start of `main`, before any thread starts or any plugin is loaded:
+
+```c
+#include <pthread.h>
+#include <coda-c.h>
+
+static pthread_mutex_t registry_mutex=PTHREAD_MUTEX_INITIALIZER;
+static void registry_lock(bool lockit) {
+	if (lockit) pthread_mutex_lock(&registry_mutex);
+	else        pthread_mutex_unlock(&registry_mutex);
+	}
+
+int main(void) {
+	Coda_C_Locker=registry_lock;   // protects class, signature and version registration
+	// ... start threads, load plugins ...
+	}
+```
+
+The library never calls the hook from inside a locked region, so an ordinary mutex is enough. The hook covers registration only, so read `Class_dictionary_unlocked()` and its relatives while no other thread is registering, or under your own lock. See [LIMITS.md](LIMITS.md#threads).
 
 ## Array internals
 

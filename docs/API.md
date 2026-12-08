@@ -321,12 +321,13 @@ void Global_objectsZero(void);
 ## Registries and diagnostics
 
 ```c
-CDictionary Class_dictionary(void);
+CDictionary Class_dictionary_unlocked(void);
 void Class_register(Obj obj);
-CDictionary Signature_dictionary(void);
+extern void (*Coda_C_Locker)(bool lockit);
+CDictionary Signature_dictionary_unlocked(void);
 void Signature_register(Char sig);
 Char Signature_fromString(char *str);
-CDictionary Version_dictionary(void);
+CDictionary Version_dictionary_unlocked(void);
 void Version_register(char *key,char *text);
 void codac_versions(void);
 Char ToContainer(Obj container);
@@ -335,11 +336,12 @@ Char CMux_Diag(pointer cmux,char *name);
 
 | Function | Behavior |
 | --- | --- |
-| `Class_dictionary()` | `CDictionary` of every registered class object, by name. |
-| `Signature_dictionary()` | `CDictionary` of every registered signature key. |
+| `Class_dictionary_unlocked()` | `CDictionary` of every registered class object, by name. The call does not use `Coda_C_Locker`; read it only while no other thread is registering. |
+| `Signature_dictionary_unlocked()` | `CDictionary` of every registered signature key. Same locking rule as above. |
 | `Signature_fromString(name)` | The registered signature constant for `name`, or `NULL`. A signature is matched by this constant, not by the text, so pass its result to `ORespond3` when you look up a function by name at run time. |
-| `Class_register(class)` | Adds a class object to the class dictionary. `CodaClass()` calls it. There is no unregister, so do not `dlclose` a library that defined classes. |
-| `Version_dictionary()` | `CDictionary` of version strings. `Version_register(key,text)` adds one. |
+| `Class_register(class)` | Adds a class object to the class dictionary, under `Coda_C_Locker` if set. `CodaClass()` calls it. There is no unregister, so do not `dlclose` a library that defined classes. |
+| `Version_dictionary_unlocked()` | `CDictionary` of version strings. `Version_register(key,text)` adds one. Same locking rule as above. |
+| `Coda_C_Locker` | Optional hook, `0` by default. When set, the library calls `Coda_C_Locker(true)` before it changes or reads a registry and `Coda_C_Locker(false)` after. Install a mutex lock and unlock here before threads start or plugins load. It covers registration only (see [LIMITS.md](LIMITS.md#threads)). |
 | `codac_versions()` | Prints the registered versions to `stderr`. |
 | `ToContainer(obj)` | **New** string describing an object and everything in it, for example `(red, blue, {k : v})`. Strings come out as themselves. Can be very long. |
 | `obj_(Info,obj)` | **New** one-line description of an object, from its class. |
