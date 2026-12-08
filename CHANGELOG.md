@@ -5,7 +5,28 @@
 
 ## 4.1 (2026-12-08) CURRENT VERSION
  
-### 🟢 Stable release
+### 🔴 Breaking changes since 4.0
+
+- The short macros `$`, `_`, `_$` and `ei` are now off by default, so they cannot clash with your own code. Define `CODA_C_RAW` before including `coda-c.h` to use them. (`CODA_BASIC` no longer exists.)
+- `Array_addObject()` (`Array_add()`) and `Array_removeAll()` now return `void`, matching their virtual signatures. Code that used the old `bool` result must check `Array_count()` instead.
+- `Class_dictionary()`, `Signature_dictionary()` and `Version_dictionary()` are renamed `Class_dictionary_unlocked()`, `Signature_dictionary_unlocked()` and `Version_dictionary_unlocked()`. The names say that the call does not use the new lock hook.
+- `Array_removeBlock(array,index,0)` returns `true` for any valid index, and `false` for an invalid index or a negative count.
+
+### 🟢 Fixed
+
+- Virtual calls to `addObject` and `removeAll` went through a function pointer whose return type did not match the function. That is undefined behavior, and the returned value could contain stray bits. The signatures now match.
+- `keepO()` and `freeO()` update the retain count with a compare-and-swap loop. The old check-then-update could race at the 0 and 65,535 boundaries, where a count of 0 means "never freed".
+- `coda-h` reports `malformed OSig()` and `malformed OSig$()` instead of silently skipping a bad signature.
+
+### 🟢 Added
+
+- Optional thread locking for the class, signature and version registries: set `Coda_C_Locker` to a function that locks and unlocks your own mutex. It is `0` by default, so there is no locking and no cost. It makes loading plugins and registering classes from several threads safe. It covers registration only; `Global_objectsZero()` takes no lock and is for the end of the program, after every other thread has exited.
+- Tests: 79, up from 76. New tests cover the `void` returns through the virtual interface, zero-count `Array_removeBlock`, and the lock hook.
+
+### 🟢 Documentation
+
+- The guides, `REFERENCE.md` and the man pages describe `CODA_C_RAW`, the `void` returns, the `_unlocked` registry functions, `Coda_C_Locker`, and loading plugins from several threads.
+- `SECURITY.md` lists 4.1.x as the supported series.
 
 ============================================================
 

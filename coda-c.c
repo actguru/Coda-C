@@ -56,6 +56,7 @@ bool DictHash_keyobj(Dictionary dict,char *key,pointer obj);
 bool DictHash_keydel(Dictionary dict,char *key);
 Obj DictHash_obj4key(Dictionary dict,char *key);
 extern CArray Global_objectPointers;
+void Global_objectAddress_unlocked(pointer address);
 void Memory_keep2(Obj obj);
 Obj Memory_newOO(CodaCLASS *clas,int count);
 struct CodaStructMeta_ *Memory_metanext(struct CodaStructMeta_ *meta);
@@ -429,7 +430,7 @@ CDictionary Class_dictionary_unlocked(void) {
 	if (!Class_dictionary_dict) {
 		Class_dictionary_dict=newO(CDictionary);
 		Dictionary_set_name(Class_dictionary_dict,"The*Class*Dictionary");
-		Global_objectAddress(&Class_dictionary_dict);
+		Global_objectAddress_unlocked(&Class_dictionary_dict);
 		}
 	return(Class_dictionary_dict);
 	}
@@ -1002,10 +1003,14 @@ Keyword Dictionary_keywordFromWord(char *word) {
 
 CArray Global_objectPointers=0;
 
-void Global_objectAddress(pointer address) {
-	coda_lockit();
+void Global_objectAddress_unlocked(pointer address) {
 	if (!Global_objectPointers) Global_objectPointers=newO(CArray);
 	Array_addObject(Global_objectPointers,address);
+	}
+
+void Global_objectAddress(pointer address) {
+	coda_lockit();
+	Global_objectAddress_unlocked(address);
 	coda_unlock();
 	}
 
@@ -1375,7 +1380,7 @@ CDictionary Signature_dictionary_unlocked(void) {
 	if (!Signature_dictionary_dict) {
 		Signature_dictionary_dict=newO(CDictionary);
 		Dictionary_set_name(Signature_dictionary_dict,"The*Signature*Dictionary");
-		Global_objectAddress(&Signature_dictionary_dict);
+		Global_objectAddress_unlocked(&Signature_dictionary_dict);
 		}
 	return(Signature_dictionary_dict);
 	}
@@ -1493,7 +1498,7 @@ CDictionary Version_dictionary_unlocked(void) {
 	if (!Version_dictionary_dict) {
 		Version_dictionary_dict=newO(CDictionary);
 		Dictionary_set_name(Version_dictionary_dict,"The*Version*Dictionary");
-		Global_objectAddress(&Version_dictionary_dict);
+		Global_objectAddress_unlocked(&Version_dictionary_dict);
 		}
 	return(Version_dictionary_dict);
 	}

@@ -38,13 +38,26 @@ int main() {
 
 ## 🟢 Building
 
-`make` builds the library and `coda-h`. `make install` installs them, the header and the man pages in /usr/local (macOS) or /usr (Linux). On Linux run `sudo ldconfig` after `sudo make install`.
+`make` builds the library and `coda-h`. `make install` installs them, the header and the man pages under `PREFIX`: /usr/local on macOS, /usr on Linux. Override it with, for example, `make install PREFIX=/usr/local`.
+
+On Linux:
+
+* Run `sudo ldconfig` after `sudo make install` to refresh the linker cache.
+* On distributions that keep 64-bit libraries in `lib64`, add `LIB=lib64` (for example `sudo make install LIB=lib64`).
+* If you install under `/usr/local`, make sure `/usr/local/lib` is in the linker's search path (`/etc/ld.so.conf.d/`).
+
 `make test` runs the test suite under the address and undefined-behavior sanitizers.
 Windows is not officially supported.
 
 ## 🟣 Examples
 
-Compile the programs in `examples/` with `cc -std=gnu17 FILE.c -lcoda-c` after installing the library.
+After installing the library, compile the programs in `examples/` with `cc -std=gnu17 FILE.c -lcoda-c`. The library links the math library itself, so `-lcoda-c` is enough. A program that calls `dlopen` needs `-ldl` on glibc before 2.34.
+
+To try the library without installing it, compile from the build folder after `make`:
+
+```
+cc -std=gnu17 -I. examples/shapes.c -L. -lcoda-c -Wl,-rpath,"$PWD" -o shapes
+```
 
 ## ⚠️  Limits
 
@@ -52,6 +65,7 @@ Compile the programs in `examples/` with `cc -std=gnu17 FILE.c -lcoda-c` after i
 * Retain counts are limited to 65,535; past that an object is never freed (it leaks, it does not crash)
 * Plain C strings are not objects, use Os("string") instead
 * Most misuse aborts with a message. A bad array index returns `false`.
+* Not thread-safe by default. Retain and release are atomic, but arrays and dictionaries have no locks. The class, signature and version registries have an optional lock hook, `Coda_C_Locker`, for loading plugins from several threads (see [docs/LIMITS.md](docs/LIMITS.md#threads))
 
 ## License
 
