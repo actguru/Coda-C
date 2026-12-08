@@ -1649,6 +1649,8 @@ records the address of a global variable that holds an object, so that
 .Fn Global_objectsZero
 can release it.
 This is for leak testing.
+It calls Coda_C_Locker around the change when a locker is installed (see
+.Fn Class_register ).
 The address should be the address of the variable, as in &global_object.
 .Sh EXAMPLES
 .Bd -literal -offset indent
@@ -1684,6 +1686,9 @@ on every global object variable that was recorded, in reverse order, and sets ea
 The library records its own registries, so calling this at the end of
 .Fn main
 lets Object_Counter return to 0 and keeps leak checkers quiet.
+.Pp
+It is meant for leak testing at the end of the program.
+It takes no lock, so call it only after every other thread has exited, and do not use the registries or the objects it released afterwards.
 .Sh EXAMPLES
 .Bd -literal -offset indent
 Char name=Char_Value("coda");
