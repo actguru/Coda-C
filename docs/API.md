@@ -316,7 +316,7 @@ void Global_objectAddress(pointer address);
 void Global_objectsZero(void);
 ```
 
-`Global_objectAddress(&variable)` records a global object variable so `Global_objectsZero()` can release and clear it. The library registers its own registries this way. Call `Global_objectsZero()` near the end of `main` when you want a leak checker to report nothing.
+`Global_objectAddress(&variable)` records a global object variable so `Global_objectsZero()` can release and clear it. The library registers its own registries this way. Call `Global_objectsZero()` near the end of `main`, after every other thread has exited, when you want a leak checker to report nothing. It takes no lock.
 
 ## Registries and diagnostics
 

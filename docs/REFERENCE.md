@@ -1550,7 +1550,7 @@ Record the address of a global object variable.
 void Global_objectAddress(pointer address);
 ```
 
-`Global_objectAddress()` records the address of a global variable that holds an object, so that `Global_objectsZero()` can release it. This is for leak testing. The address should be the address of the variable, as in &global_object.
+`Global_objectAddress()` records the address of a global variable that holds an object, so that `Global_objectsZero()` can release it. This is for leak testing. It calls Coda_C_Locker around the change when a locker is installed (see `Class_register()`). The address should be the address of the variable, as in &global_object.
 
 ```c
 Char name=0;
@@ -1571,6 +1571,8 @@ void Global_objectsZero(void);
 ```
 
 `Global_objectsZero()` calls `freeO()` on every global object variable that was recorded, in reverse order, and sets each one to `NULL`. The library records its own registries, so calling this at the end of `main()` lets Object_Counter return to 0 and keeps leak checkers quiet.
+
+It is meant for leak testing at the end of the program. It takes no lock, so call it only after every other thread has exited, and do not use the registries or the objects it released afterwards.
 
 ```c
 Char name=Char_Value("coda");

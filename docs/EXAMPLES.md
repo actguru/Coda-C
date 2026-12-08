@@ -7,7 +7,7 @@ The `examples/` folder holds eight small programs. Each ends with a comment show
 With the library installed:
 
 ```sh
-cc -std=gnu17 examples/shapes.c -lcoda-c -lm -o shapes
+cc -std=gnu17 examples/shapes.c -lcoda-c -o shapes
 ./shapes
 ```
 

@@ -176,7 +176,7 @@ Things to notice:
 Compile and run:
 
 ```sh
-cc -std=gnu17 person.c main.c -lcoda-c -lm -o demo
+cc -std=gnu17 person.c main.c -lcoda-c -o demo
 ./demo
 ```
 
