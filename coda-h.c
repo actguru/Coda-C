@@ -20,7 +20,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 */
 	#define QWebsite "www.coda-c.com"
 	#define QCopyYears	"2026"
-	#define QVersion	"4.0"
+	#define QVersion	"4.1"
 
 	#define _GNU_SOURCE 1
 
@@ -936,11 +936,17 @@ Obj osig(char *str,char *file,int lno,char *ooo) {
 	char extra[256]="";
 	int k=cc_pos(')',str);
 	if (!newsig) {
-		if (k==EOF) returnOK;
+		if (k==EOF) {
+			Msg_("*** malformed OSig(): '%s'",str);
+			returnOK;
+			}
 		str[k]=0;
 		}
 	if (newsig) {
-		if (k!=EOF) returnOK;
+		if (k!=EOF) {
+			Msg_("*** malformed OSig$(): '%s'",str);
+			returnOK;
+			}
 		k=cc_pos(',',str);
 		if (k==EOF) cs_copy(extra,")(Obj);");
 		if (k!=EOF) {
@@ -1486,7 +1492,7 @@ int file_nameOk(char *name) {
 	}
 
 void codacVersions(bool copyrights) {
-	CDictionary dict=Version_dictionary();
+	CDictionary dict=Version_dictionary_unlocked();
 	cleanO Pointer list=Dictionary_AllKeys(dict);
 	int nel=Pointer_count(list);
 	for(int j=nel-1;j>=0;--j) {

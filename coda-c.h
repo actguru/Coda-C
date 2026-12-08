@@ -1,5 +1,5 @@
 #pragma once
-/* www.coda-c.com  coda-c.h / Version 4.0
+/* www.coda-c.com  coda-c.h / Version 4.1
 
 Copyright (C) 2026 Stephen M. Jones
 
@@ -344,8 +344,9 @@ Char Array_Join(Array array,char *delimiter);
 Char Char_Value(const char *string);
 Char $FORMAT12 Char_F(char *cs,...);
 Char Char_NewBlock(Char self,int count,pointer address);
-CDictionary Class_dictionary(void);
+CDictionary Class_dictionary_unlocked(void);
 void Class_register(Obj obj);
+extern void (*Coda_C_Locker)(bool lockit);
 Char CMux_Diag(pointer cmux,char *name);
 Char Dictionary_Diag(Dictionary dict);
 Char Array_Diag(Array array);
@@ -404,7 +405,7 @@ int Pointer_length(pointer address);
 extern Char (*Root_Diag)(Obj self);
 int Root_get_count(Root self);
 #define Root_count Root_get_count
-CDictionary Signature_dictionary(void);
+CDictionary Signature_dictionary_unlocked(void);
 void Signature_register(Char sig);
 Char Signature_fromString(char *str);
 void codac_sig(pointer cmux,char *key,pointer data);
@@ -412,6 +413,6 @@ Obj Memory_normalize(Obj obj);
 Obj Memory_spindle(Obj obj,CodaCLASS* newClass);
 void *ORespond3(Obj obj,char *sel,Obj *spindle,int noDie,CodaCLASS *superOf);
 Char ToContainer(Obj container);
-CDictionary Version_dictionary(void);
+CDictionary Version_dictionary_unlocked(void);
 void Version_register(char *key,char *text);
 void codac_versions(void);

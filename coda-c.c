@@ -36,10 +36,12 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 
 	#define QWebsite "www.coda-c.com"
 	#define QCopyYears	"2026"
-	#define QVersion	"4.0"
+	#define QVersion	"4.1"
 
 	#define CODA_C_RAW  1
 	#include "./coda-c.h"
+	static inline void coda_lockit(void) { if (Coda_C_Locker) Coda_C_Locker(1); }
+	static inline void coda_unlock(void) { if (Coda_C_Locker) Coda_C_Locker(0); }
 bool CArray_insertAt(CArray self,int index,Obj obj);
 void Array_dtor(Array self);
 void Array_itor(Array self);
@@ -423,7 +425,7 @@ CodaClassTransC(); CodaClass(ConstChar,char,Char);
 
 CDictionary Class_dictionary_dict=0;
 
-CDictionary Class_dictionary(void) {
+CDictionary Class_dictionary_unlocked(void) {
 	if (!Class_dictionary_dict) {
 		Class_dictionary_dict=newO(CDictionary);
 		Dictionary_set_name(Class_dictionary_dict,"The*Class*Dictionary");
@@ -433,8 +435,12 @@ CDictionary Class_dictionary(void) {
 	}
 
 void Class_register(Obj obj) {
-	Dict_set(Class_dictionary(),classO(obj)->kClass,obj);
+	coda_lockit();
+	Dict_set(Class_dictionary_unlocked(),classO(obj)->kClass,obj);
+	coda_unlock();
 	}
+
+void (*Coda_C_Locker)(bool lockit)=0;
 
 	typedef struct keydata_ { char *key; pointer data; } keydata;
 
@@ -1363,7 +1369,7 @@ method$(Char,ToString) {
 
 CDictionary Signature_dictionary_dict=0;
 
-CDictionary Signature_dictionary(void) {
+CDictionary Signature_dictionary_unlocked(void) {
 	if (!Signature_dictionary_dict) {
 		Signature_dictionary_dict=newO(CDictionary);
 		Dictionary_set_name(Signature_dictionary_dict,"The*Signature*Dictionary");
@@ -1373,15 +1379,23 @@ CDictionary Signature_dictionary(void) {
 	}
 
 void Signature_register(Char sig) {
-	Dict_set(Signature_dictionary(),sig,sig);
+	coda_lockit();
+	Dict_set(Signature_dictionary_unlocked(),sig,sig);
+	coda_unlock();
 	}
 
 Char Signature_fromString(char *str) {
-	return Dict_sub(Signature_dictionary(),str);
+	coda_lockit();
+	Char sigy=Dict_sub(Signature_dictionary_unlocked(),str);
+	coda_unlock();
+	return(sigy);
 	}
 
 void codac_sig(pointer cmux,char *key,pointer data) {
+	coda_lockit();
 	CMux_KeyData(cmux,key,data);
+	coda_unlock();
+
 	Signature_register(key);
 	}
 
@@ -1473,7 +1487,7 @@ Char ToContainer(Obj container) {
 	}
 CDictionary Version_dictionary_dict=0;
 
-CDictionary Version_dictionary(void) {
+CDictionary Version_dictionary_unlocked(void) {
 	if (!Version_dictionary_dict) {
 		Version_dictionary_dict=newO(CDictionary);
 		Dictionary_set_name(Version_dictionary_dict,"The*Version*Dictionary");
@@ -1483,14 +1497,18 @@ CDictionary Version_dictionary(void) {
 	}
 
 void Version_register(char *key,char *text) {
-	Dict_set(Version_dictionary(),key,text);
+	coda_lockit();
+	Dict_set(Version_dictionary_unlocked(),key,text);
+	coda_unlock();
 	}
 
 void codac_versions(void) {
-	CDictionary dict=Version_dictionary();
+	coda_lockit();
+	CDictionary dict=Version_dictionary_unlocked();
 	for(Keyword key=Dictionary_scan(dict);key;key=Dictionary_next(key)) {
 		fprintf(stderr,"%s: %s\n",key->word,(char *)key->item);
 		}
+	coda_unlock();
 	}
 
 #define class Void
