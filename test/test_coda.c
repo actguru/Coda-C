@@ -793,10 +793,34 @@ static void test_responds(void) {
 	CHECK(OResponds(d,setKey));
 	}
 
+static int locker_depth, locker_calls, locker_max_depth;
+static void test_locker_fn(bool lockit) {
+	if (lockit) { ++locker_calls; if (++locker_depth>locker_max_depth) locker_max_depth=locker_depth; }
+	else --locker_depth;
+	}
+
+// The registration functions call Coda_C_Locker, balanced, and never nest the call.
+static void test_registry_locker(void) {
+	locker_depth=locker_calls=locker_max_depth=0;
+	CHECK(Coda_C_Locker==0);                       // default: no locking
+	CHECK(Signature_fromString("addObject")!=0);
+	CHECK_EQ(locker_calls,0);
+	Coda_C_Locker=test_locker_fn;
+	CHECK(Signature_fromString("addObject")!=0);
+	CHECK(Signature_fromString("noSuchSignature")==0);
+	Version_register("locker-test","1");
+	cleanO Char sig=Char_Value("locker_test_sig");
+	Signature_register(sig);
+	Coda_C_Locker=0;
+	CHECK_EQ(locker_calls,4);                      // fromString x2, Version_register, Signature_register
+	CHECK_EQ(locker_depth,0);                      // every lock was unlocked
+	CHECK_EQ(locker_max_depth,1);                  // never nested
+	}
+
 static void test_class_registry(void) {
-	CHECK(Dict_sub(Class_dictionary(),"Array")!=0);
-	CHECK(Dict_sub(Class_dictionary(),"Dictionary")!=0);
-	CHECK(Dict_sub(Class_dictionary(),"NoSuchClass")==0);
+	CHECK(Dict_sub(Class_dictionary_unlocked(),"Array")!=0);
+	CHECK(Dict_sub(Class_dictionary_unlocked(),"Dictionary")!=0);
+	CHECK(Dict_sub(Class_dictionary_unlocked(),"NoSuchClass")==0);
 	CHECK(Signature_fromString("addObject")!=0);
 	}
 
@@ -988,7 +1012,7 @@ int main(int argc,char **argv) {
 	RUN(test_dict_destructor_reentrancy_linked_list_mode);
 	// misc types and classes
 	RUN(test_keyword); RUN(test_pointer); RUN(test_virtual_dispatch_and_super); RUN(test_isa_and_class_queries);
-	RUN(test_responds); RUN(test_class_registry); RUN(test_root_info); RUN(test_allocC);
+	RUN(test_responds); RUN(test_class_registry); RUN(test_registry_locker); RUN(test_root_info); RUN(test_allocC);
 	RUN(test_alocO_size_limits); RUN(test_remove_all_at_1048576); RUN(test_object_size_limit); RUN(test_subclass_storage_limit);
 	RUN(test_msg_hook); RUN(test_die_aborts_and_quit_exits); RUN(test_assert_is_always_on);
 
