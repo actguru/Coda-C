@@ -106,6 +106,20 @@ method$(int,area,int scale) { int base=super_(area,self,scale); return base+314*
 SubClassOk();
 #undef class
 
+
+// Classes that the unregister tests remove again
+typedef int OSig$(ephemeral_ping);
+#define class Ephemeral
+CodaClassZerosC();
+CodaClass(Ephemeral,huge,Root);
+method$(int,ephemeral_ping) { return 7; (void)self; }
+#undef class
+#define class EphemeralKid
+CodaClassZerosC();
+CodaClass(EphemeralKid,huge,Ephemeral);
+SubClassOk();
+#undef class
+
 // ---------------------------------------------------------------- memory / retain counts
 static void test_new_and_free(void) {
 	Counted c=new_counted(7);
@@ -971,6 +985,96 @@ static void test_known_hash_probe_chain_length(void) {
 //	fprintf(stderr,"Info: Dict_Diag: %s\n",diag); // XXX CHANGE DIAG
 	}
 
+
+// Class_instanceCount: every class in an object's chain is counted, up and down.
+static void test_class_instance_count(void) {
+	huge s0=Class_instanceCount(&Isa_Shape), q0=Class_instanceCount(&Isa_Square), c0=Class_instanceCount(&Isa_Circle);
+	Square a=newO(Square); Square b=newO(Square); Circle c=newO(Circle);
+	CHECK_EQ(Class_instanceCount(&Isa_Square)-q0,2);
+	CHECK_EQ(Class_instanceCount(&Isa_Circle)-c0,1);
+	CHECK_EQ(Class_instanceCount(&Isa_Shape)-s0,3);        // the base counts its subclasses' objects
+	freeO(a);
+	CHECK_EQ(Class_instanceCount(&Isa_Square)-q0,1);
+	CHECK_EQ(Class_instanceCount(&Isa_Shape)-s0,2);
+	keepO(b); freeO(b);                                    // a retain/release pair changes nothing
+	CHECK_EQ(Class_instanceCount(&Isa_Square)-q0,1);
+	freeO(b); freeO(c);
+	CHECK_EQ(Class_instanceCount(&Isa_Square),q0);
+	CHECK_EQ(Class_instanceCount(&Isa_Circle),c0);
+	CHECK_EQ(Class_instanceCount(&Isa_Shape),s0);
+	huge v0=Class_instanceCount(&Isa_Void);                // classless objects count as Void
+	CHECK_EQ(Class_instanceCount(0),v0);                   // NULL means Void
+	Obj v1=alocO(8); Obj v2=alocO(16);
+	CHECK_EQ(Class_instanceCount(&Isa_Void)-v0,2);
+	freeO(v1); freeO(v2);
+	CHECK_EQ(Class_instanceCount(&Isa_Void),v0);
+	// Memory_reclass moves the count with the class
+	Square r=newO(Square); huge q1=Class_instanceCount(&Isa_Square), c1=Class_instanceCount(&Isa_Circle);
+	CodaCLASS *was=Memory_reclass(r,&Isa_Circle);
+	CHECK(was==&Isa_Square);
+	CHECK_EQ(q1-Class_instanceCount(&Isa_Square),1);
+	CHECK_EQ(Class_instanceCount(&Isa_Circle)-c1,1);
+	freeO(r);
+	CHECK_EQ(Class_instanceCount(&Isa_Square),q1-1);       // freed as a Circle: Square stays down, Circle returns
+	CHECK_EQ(Class_instanceCount(&Isa_Circle),c1);
+	Obj vv=alocO(4); huge k0=Class_instanceCount(&Isa_Counted), v3=Class_instanceCount(&Isa_Void);
+	Memory_reclass(vv,&Isa_Counted);
+	CHECK_EQ(v3-Class_instanceCount(&Isa_Void),1);
+	CHECK_EQ(Class_instanceCount(&Isa_Counted)-k0,1);
+	Memory_reclass(vv,0);                                  // back to classless before it is freed
+	freeO(vv);
+	CHECK_EQ(Class_instanceCount(&Isa_Counted),k0);
+	CHECK_EQ(Class_instanceCount(&Isa_Void),v3-1);               // vv itself is gone
+	CHECK(Memory_reclass(0,&Isa_Circle)==0);               // NULL and Os() are ignored
+	CHECK(Memory_reclass(Os("x"),&Isa_Circle)==0);
+	// a transparent class counts together with the class below it (ConstChar sits on Char)
+	{ huge ch0=Class_instanceCount(&Isa_Char), cc0=Class_instanceCount(&Isa_ConstChar);
+	  Char s=Char_Value("abc");
+	  Memory_reclass(s,&Isa_ConstChar);
+	  CHECK_EQ(Class_instanceCount(&Isa_Char)-ch0,1);
+	  CHECK_EQ(Class_instanceCount(&Isa_ConstChar)-cc0,1);
+	  Memory_reclass(s,&Isa_Char);
+	  CHECK_EQ(Class_instanceCount(&Isa_Char)-ch0,1);
+	  CHECK_EQ(Class_instanceCount(&Isa_ConstChar)-cc0,0);
+	  freeO(s);
+	  CHECK_EQ(Class_instanceCount(&Isa_Char),ch0);
+	  CHECK_EQ(Class_instanceCount(&Isa_ConstChar),cc0); }
+	}
+
+
+// Class_unregister and Signature_unregister
+static void test_class_unregister(void) {
+	CHECK(Dict_sub(Class_dictionary_unlocked(),"Ephemeral")!=0);
+	CHECK_EQ(Class_unregister(0),CodaUnreg_NotFound);
+
+	Ephemeral e=newO(Ephemeral);
+	CHECK_EQ(obj_(ephemeral_ping,e),7);
+	CHECK_EQ(Class_unregister(&Isa_Ephemeral),CodaUnreg_Busy);        // an object is alive
+	freeO(e);
+
+	EphemeralKid k=newO(EphemeralKid);
+	CHECK_EQ(Class_unregister(&Isa_Ephemeral),CodaUnreg_Busy);        // a subclass object counts for the base
+	freeO(k);
+	CHECK_EQ(Class_unregister(&Isa_Ephemeral),CodaUnreg_Subclassed);  // EphemeralKid is still registered
+	CHECK(Dict_sub(Class_dictionary_unlocked(),"Ephemeral")!=0);
+
+	CHECK_EQ(Signature_unregister("ephemeral_ping"),CodaUnreg_Busy);               // classes still implement it
+	CHECK_EQ(Signature_unregister("get_count"),CodaUnreg_Busy);                    // and so do the library's own
+	CHECK_EQ(Signature_unregister("no_such_signature"),CodaUnreg_NotFound);
+
+	CHECK_EQ(Class_unregister(&Isa_EphemeralKid),CodaUnreg_OK);
+	CHECK(Dict_sub(Class_dictionary_unlocked(),"EphemeralKid")==0);
+	CHECK(Dict_sub(Class_dictionary_unlocked(),"Ephemeral")!=0);
+	CHECK_EQ(Class_unregister(&Isa_EphemeralKid),CodaUnreg_NotFound); // already gone
+	CHECK_EQ(Signature_unregister("ephemeral_ping"),CodaUnreg_Busy);               // Ephemeral still implements it
+
+	CHECK_EQ(Class_unregister(&Isa_Ephemeral),CodaUnreg_OK);
+	CHECK(Dict_sub(Class_dictionary_unlocked(),"Ephemeral")==0);
+	CHECK_EQ(Signature_unregister("ephemeral_ping"),CodaUnreg_OK);
+	CHECK(Signature_fromString("ephemeral_ping")==0);
+	CHECK_EQ(Signature_unregister("ephemeral_ping"),CodaUnreg_NotFound);
+	}
+
 // Plain C strings are not objects. Passing one where an Obj is expected reads before the pointer.
 // Not testable safely, so this is left as documentation only.
 
@@ -1012,7 +1116,7 @@ int main(int argc,char **argv) {
 	RUN(test_dict_destructor_reentrancy_linked_list_mode);
 	// misc types and classes
 	RUN(test_keyword); RUN(test_pointer); RUN(test_virtual_dispatch_and_super); RUN(test_isa_and_class_queries);
-	RUN(test_responds); RUN(test_class_registry); RUN(test_registry_locker); RUN(test_root_info); RUN(test_allocC);
+	RUN(test_responds); RUN(test_class_registry); RUN(test_class_instance_count); RUN(test_class_unregister); RUN(test_registry_locker); RUN(test_root_info); RUN(test_allocC);
 	RUN(test_alocO_size_limits); RUN(test_remove_all_at_1048576); RUN(test_object_size_limit); RUN(test_subclass_storage_limit);
 	RUN(test_msg_hook); RUN(test_die_aborts_and_quit_exits); RUN(test_assert_is_always_on);
 
