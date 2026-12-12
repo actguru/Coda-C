@@ -28,7 +28,7 @@ int main() {
 	Dict sd=Signature_dictionary_unlocked();
 	cleanO Pointer sigs=Dictionary_AllKeys(sd);
 	for(int j=0;j<Pointer_count(sigs);++j) {
-		printf("%s(), ",sigs[j]);
+		printf("%s(), ",(char *)sigs[j]);
 		if (j%7==6) printf("\n");
 		}
 	printf("\n");
