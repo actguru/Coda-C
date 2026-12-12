@@ -906,6 +906,64 @@ example:
 expect:
   Array ConstChar
 
+@Class_instanceCount
+names: Class_instanceCount
+group: Memory
+summary: count the live objects of a class
+see: Memory_class Memory_reclass
+description:
+  Class_instanceCount() returns the number of live objects whose class chain includes the class {clas}, which is written &Isa_Class. A class that is a base of other classes counts their objects too. The count goes up when newO() builds an object and down when the last reference is released. If {clas} is NULL it gives the count for the class [Void], the classless objects made by alocO().
+
+  A count above zero means the class is still in use. Do not unload a shared library that defined a class while its count is above zero.
+
+  The count of a class is kept in its class record and is updated with atomic operations, so it can be read from any thread. In a program that creates objects in other threads the value is only a snapshot.
+returns:
+  The number of live objects.
+example:
+  huge n=Class_instanceCount(&Isa_Array);
+  Obj a=newO(Array);
+  Obj b=newO(Array);
+  printf("%lld ",(long long)(Class_instanceCount(&Isa_Array)-n));
+  freeO(a); freeO(b);
+  printf("%lld\n",(long long)(Class_instanceCount(&Isa_Array)-n));
+expect:
+  2 0
+
+@Memory_reclass
+names: Memory_reclass
+group: Memory
+summary: change the class record of an object
+see: Memory_class Class_instanceCount
+description:
+  Memory_reclass() changes the class record of the part of {obj} that you pass to {clas} and returns the old record. It is an advanced tool and does not check that the new class fits the storage of the object. Class_instanceCount() is adjusted for the old and the new class.
+
+  The counts follow the chain that Memory_free() counts down, so a transparent class (one made with CodaClassTransC(), such as [ConstChar], which sits on [Char]) is counted together with the class below it.
+
+  If {obj} is NULL or a string constant made by Os(), nothing is changed and the result is NULL.
+returns:
+  The old class record, or NULL.
+example:
+  #include <coda-c.h>
+  #define class Cat
+  CodaClassZerosC();
+  CodaClass(Cat,huge,Root);
+  #undef class
+  #define class Dog
+  CodaClassZerosC();
+  CodaClass(Dog,huge,Root);
+  #undef class
+  int main(void) {
+  	Obj o=newO(Cat);
+  	CodaCLASS *was=Memory_reclass(o,&Isa_Dog);
+  	printf("%d %s %lld %lld\n",was==&Isa_Cat,kindO(o),
+  		(long long)Class_instanceCount(&Isa_Cat),(long long)Class_instanceCount(&Isa_Dog));
+  	freeO(o);
+  	printf("%lld %lld\n",(long long)Class_instanceCount(&Isa_Cat),(long long)Class_instanceCount(&Isa_Dog));
+  	}
+expect:
+  1 Dog 0 1
+  0 0
+
 @Memory_superObject
 names: Memory_superObject Memory_spindle Memory_normalize superO spindleO normalO
 group: Memory
@@ -1228,7 +1286,7 @@ expect:
 @Class_register
 group: Registry
 summary: record a class object
-see: Class_dictionary_unlocked Signature_register
+see: Class_unregister Class_dictionary_unlocked Signature_register
 description:
   Class_register() stores a class object in Class_dictionary_unlocked(). The CodaClass() macro calls it, so programs do not normally need to. It calls Coda_C_Locker around the change when a locker is installed.
 
@@ -1236,7 +1294,55 @@ description:
 
   Classes that register in constructors before main() need no lock, because nothing else is running yet. The hook matters when a program loads plugins with dlopen() or registers classes after it has started threads. It protects registration only. Arrays, dictionaries and the dictionaries returned by Class_dictionary_unlocked() and its relatives have no locks.
 
-  There is no function to remove a class. A shared library that defined a class must not be unloaded, because the dictionary would keep pointing into it.
+  Class_unregister() removes a class again. A shared library that defined a class must not be unloaded until it has done that, because the dictionary would keep pointing into it.
+
+@Class_unregister
+group: Registry
+summary: remove a class so that its library can be unloaded
+see: Class_register Signature_unregister Class_instanceCount
+description:
+  Class_unregister() removes the class {clas}, which is written &Isa_Class, from Class_dictionary_unlocked(), frees its table of virtual functions and its properties dictionary, and returns 0. After that the class must not be used again, so do it only when its library is about to be unloaded.
+
+  It refuses and changes nothing when the class cannot go yet. It returns CodaUnreg_Busy (1) if Class_instanceCount() is above zero, which includes objects of subclasses, CodaUnreg_Subclassed (2) if a registered class derives from it, and CodaUnreg_NotFound (3) if {clas} is NULL or is not the class registered under its name.
+
+  The call uses Coda_C_Locker. It cannot stop another thread from creating an object of the class while it runs, so make sure no thread is using the class. Signatures are not removed, because the library cannot tell which ones the class defined. Remove each signature that the library defined with Signature_unregister(). Version strings that the library registered with Version_register() point into it too: remove each with Dict_set(Version_dictionary_unlocked(),key,0).
+returns:
+  0 on success, otherwise CodaUnreg_Busy, CodaUnreg_Subclassed or CodaUnreg_NotFound.
+example:
+  #include <coda-c.h>
+  typedef int OSig$(ping);
+  #define class Animal
+  CodaClassZerosC();
+  CodaClass(Animal,huge,Root);
+  method$(int,ping) { return 7; (void)self; }
+  #undef class
+  #define class Cat
+  CodaClassZerosC();
+  CodaClass(Cat,huge,Animal);
+  SubClassOk();
+  #undef class
+  int main(void) {
+  	Cat c=newO(Cat);
+  	printf("%d ",Class_unregister(&Isa_Cat));
+  	freeO(c);
+  	printf("%d ",Class_unregister(&Isa_Animal));
+  	printf("%d ",Class_unregister(&Isa_Cat));
+  	printf("%d ",Class_unregister(&Isa_Animal));
+  	printf("%d\n",Dict_sub(Class_dictionary_unlocked(),"Animal")!=0);
+  	}
+expect:
+  1 2 0 0 0
+
+@Signature_unregister
+group: Registry
+summary: remove a signature name
+see: Class_unregister Signature_register Signature_fromString
+description:
+  Signature_unregister() removes the signature named {name} from Signature_dictionary_unlocked(). A plugin calls it for each signature that it defined, after Class_unregister(), so that its library can be unloaded. Never call it for a signature that another library defined.
+
+  It refuses and changes nothing if any registered class still has a function for the signature, so a signature that a class from another library implements, such as get_count, stays. It uses Coda_C_Locker.
+returns:
+  0 if the signature was removed, CodaUnreg_NotFound (3) if there is no such signature, CodaUnreg_Busy (1) if a registered class still implements it.
 
 @Signature_dictionary_unlocked
 group: Registry
