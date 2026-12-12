@@ -1,6 +1,6 @@
 # Limits, behavior to know, and known issues
 
-What Coda-C 4.0 will and will not do, with the numbers that were measured. The [Known issues](#known-issues) section describes the library as of this version and may be out of date after later releases.
+What Coda-C 4.2 will and will not do, with the numbers that were measured. The [Known issues](#known-issues) section describes the library as of this version and may be out of date after later releases.
 
 ## Summary
 
@@ -31,7 +31,7 @@ Going the other way is always fine: any `Char` or `Os` constant is a valid `char
 
 ## Object size
 
-An object's storage is limited by the 24-bit `size` field in its header: 16,777,215 bytes. `newO`, `newOC`, the class constructors and `alocO` all abort for anything larger, and `Memory_alocO_max()` returns the limit so a program can check first. Measured on 4.0:
+An object's storage is limited by the 24-bit `size` field in its header: 16,777,215 bytes. `newO`, `newOC`, the class constructors and `alocO` all abort for anything larger, and `Memory_alocO_max()` returns the limit so a program can check first. Measured on 4.2:
 
 | Call | Result |
 | --- | --- |
@@ -52,7 +52,7 @@ A subclass object keeps the storage of every subclass part in front of its root 
 
 ## Retain counts
 
-The retain count is 16 bits. Counting from 1, the 65,535th `keepO` call takes it past 65,535 and it becomes 0. A count of 0 means "never freed", so from then on `freeO` does nothing and the object leaks. There is no warning. This was measured on 4.0: the count read 0 after 65,535 calls.
+The retain count is 16 bits. Counting from 1, the 65,535th `keepO` call takes it past 65,535 and it becomes 0. A count of 0 means "never freed", so from then on `freeO` does nothing and the object leaks. There is no warning. This was measured on 4.2: the count read 0 after 65,535 calls.
 
 If one object may be shared by more than 65,534 owners, give each group its own object or keep your own counter.
 
@@ -157,7 +157,7 @@ The class, signature and version registries have an optional lock hook, `Coda_C_
 
 ## Plugins
 
-Classes in a shared library loaded with `dlopen` register themselves and work like any other class (see [OBJECT_MODEL.md](OBJECT_MODEL.md#loading-classes-from-a-plugin)). There is no way to unregister a class or signature, so do not `dlclose` a library that defined either one. The registries keep pointers into it, and the next use crashes. Free all objects of such a class first, and keep the library loaded until the process ends.
+Classes in a shared library loaded with `dlopen` register themselves and work like any other class (see [OBJECT_MODEL.md](OBJECT_MODEL.md#loading-classes-from-a-plugin)). Do not `dlclose` a library that defined a class or signature until it has called `Class_unregister()` and `Signature_unregister()` (see [Unloading a plugin](OBJECT_MODEL.md#unloading-a-plugin)). The registries keep pointers into it, and the next use crashes. Free all objects of such a class first, and keep the library loaded until the process ends. `Class_instanceCount(&Isa_Name)` tells you whether any objects of a class are still alive, including objects of its subclasses. A count of zero is necessary before an unload, but not enough, because the registries still point into the library.
 
 ## Iteration order
 

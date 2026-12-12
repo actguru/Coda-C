@@ -21,7 +21,7 @@ A passing run ends like this:
 ok       test_root_info
 ok       test_allocC
 ...
-79 tests, 0 failed
+81 tests, 0 failed
 ```
 
 A failing check prints the file, line and expression before the `not ok` line:

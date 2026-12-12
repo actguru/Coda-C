@@ -2,7 +2,7 @@
 
 How Coda-C objects, classes and virtual calls work underneath. You do not need this to use the library, but it explains the rules in [USAGE.md](USAGE.md) and helps when you debug or contribute.
 
-This page describes the implementation of Coda-C 4.0 on a 64-bit system. Treat the layout as an implementation detail that can change between versions. Code that only uses the functions in [API.md](API.md) is not affected.
+This page describes the implementation of Coda-C 4.2 on a 64-bit system. Treat the layout as an implementation detail that can change between versions. Code that only uses the functions in [API.md](API.md) is not affected.
 
 ## Objects and their header
 
@@ -258,11 +258,107 @@ kind=Plugin isa Base=1 val=1008 describe=Plugin part n=0
 
 `val=1008` is the base part (1 + 7) plus the plugin's override (1000), reached through `super_`. This program was run under AddressSanitizer and UBSan with no reports.
 
+### Unloading a plugin
+
+A plugin can be unloaded once nothing in the library points into it. `Class_unregister()` does the class part. The plugin exports one function, `plugin_unload()`, that calls it and removes the signatures the plugin defined. The host calls it, and calls `dlclose` only when it returns 0.
+
+`Class_unregister(&Isa_Plugin)`:
+
+1. refuses with `CodaUnreg_Busy` if `Class_instanceCount()` is above zero (the count includes objects of subclasses);
+2. refuses with `CodaUnreg_Subclassed` if a registered class from another library derives from the class;
+3. removes the class from the class dictionary;
+4. frees the class's method table and its properties dictionary.
+
+When it refuses it changes nothing, so the host can free the objects and try again. Then `Signature_unregister("describe")` removes each signature that the plugin defined. It refuses (returns `CodaUnreg_Busy`) while a registered class still implements the signature, so it can never remove one that another library uses, such as `val`.
+
+`plugin.c` (the new part; the class is the same as above):
+
+```c
+// Returns 0 when the plugin may now be dlclose()d, or why not: Class_unregister() codes 1 = objects alive,
+// 2 = another class derives from Plugin. Call it from one thread, or install Coda_C_Locker, and do not
+// use the plugin's classes afterwards.
+int plugin_unload(void) {
+	int why=Class_unregister(&Isa_Plugin);       // checks the instance count and the subclasses, frees the method table
+	if (why) return why;
+	Signature_unregister("describe");            // the plugin's own signature; "val" belongs to Base and would be refused
+	return 0;
+	}
+```
+
+`host.c`:
+
+```c
+// host.c: load a plugin, use it, check it is idle, unload it, and load it again.
+#include <coda-c.h>
+#include <dlfcn.h>
+typedef int OSig(val)(Obj,int x);
+extern ConstChar sig_val;
+CodaClassDef(Base,struct Base_,Root);
+void Base_set_a(Base self,int v);
+
+static int registered(void) { return Dict_sub(Class_dictionary_unlocked(),"Plugin")!=0; }
+
+static void use(void) {
+	Obj cls=Dict_sub(Class_dictionary_unlocked(),"Plugin");        // find the class by name
+	cleanO Obj o=Memory_newO(cls,1);
+	Base b=spindleO(o,&Isa_Base); Base_set_a(b,7);
+	Obj part=0; Char (*desc)(Obj)=ORespond3(o,Signature_fromString("describe"),&part,0,0);
+	cleanO Char text=desc(part);
+	printf("  used: kind=%s val=%d describe=%s\n",kindO(o),obj_(val,o,1),text);
+	}
+
+int main(void) {
+	setvbuf(stdout,0,_IOLBF,0);
+	for(int round=1;round<=2;++round) {
+		printf("round %d\n",round);
+		void *h=dlopen("./plugin.so",RTLD_NOW|RTLD_GLOBAL);
+		if (!h) { printf("dlopen failed: %s\n",dlerror()); return 1; }
+		int (*unload)(void)=(int (*)(void))dlsym(h,"plugin_unload");
+		printf("  loaded: Plugin registered=%d, signature describe=%d\n",registered(),Signature_fromString("describe")!=0);
+		use();
+
+		Obj cls=Dict_sub(Class_dictionary_unlocked(),"Plugin");
+		Obj held=Memory_newO(cls,1);                                    // an object that outlives use()
+		CodaCLASS *rec=classO(cls);
+		printf("  live Plugin objects: %lld, plugin_unload() says %d (1 = busy)\n",(long long)Class_instanceCount(rec),unload());
+		freeO(held);
+		printf("  live Plugin objects: %lld\n",(long long)Class_instanceCount(rec));
+
+		int why=unload();
+		printf("  plugin_unload() says %d (0 = ok)\n",why);
+		if (why) return 1;
+		printf("  after unload: Plugin registered=%d, signature describe=%d\n",registered(),Signature_fromString("describe")!=0);
+		dlclose(h);
+		printf("  dlclose done, registries still fine: %d classes\n",({ cleanO Pointer k=Dictionary_AllKeys(Class_dictionary_unlocked()); Pointer_count(k); }));
+		}
+	printf("done\n");
+	return 0;
+	}
+```
+
+Build and run as above, with the host linked to `libbase.so` and `libcoda-c.so`. Output:
+
+```text
+round 1
+  loaded: Plugin registered=1, signature describe=1
+  used: kind=Plugin val=1008 describe=Plugin part n=0
+  live Plugin objects: 1, plugin_unload() says 1 (1 = busy)
+  live Plugin objects: 0
+  plugin_unload() says 0 (0 = ok)
+  after unload: Plugin registered=0, signature describe=0
+  dlclose done, registries still fine: 11 classes
+round 2
+  (the same: the plugin loads again after being unloaded)
+done
+```
+
+This program was run under AddressSanitizer, LeakSanitizer and UBSan with no reports. Not covered by the example: methods the plugin added to classes it does not own (remove each one), version strings it registered with `Version_register()` (remove each with `Dict_set(Version_dictionary_unlocked(),key,0)`), objects created by other threads while the unload runs, and installing `Coda_C_Locker` when other threads use the registries.
+
 Rules for plugins:
 
 - **Find a class by name with `Dict_sub(Class_dictionary_unlocked(),"Name")`.** Create objects with `Memory_newO(classobject,1)`.
 - **Look up a new signature by name with `Signature_fromString`.** The library matches a signature by its registered constant, not by the text, so `ORespond3(obj,"describe",...)` with an ordinary string literal aborts with "does not respond". Use `ORespond3(obj,Signature_fromString("describe"),&part,0,0)`. The result is the function pointer, and `part` is the object part to pass to it.
-- **Never unload a plugin that defined classes or signatures.** There is no unregister function. After `dlclose` the class record and the signature constants stay in the registries and point at unmapped memory, and the next use of them crashes (the test program died with a segmentation fault). Free every object of the plugin's classes, and keep the library loaded for the life of the process.
+- **Never `dlclose` a plugin that defined classes or signatures before `Class_unregister()` and `Signature_unregister()` have run.** After a bare `dlclose` the class record and the signature constants stay in the registries and point at unmapped memory, and the next use of them crashes. Free every object of the plugin's classes first.
 - **Load plugins from one thread at a time, or install `Coda_C_Locker`.** The registries are not locked unless you set that hook (see below).
 
 ### Loading plugins from several threads

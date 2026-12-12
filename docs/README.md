@@ -2,7 +2,7 @@
 
 Coda-C is an object system for C: retain-counted objects, classes with inheritance and virtual calls, and a dynamic `Array` and `Dictionary`, all written in plain C with no preprocessor step. It is a shared library (`libcoda-c`), one header (`coda-c.h`) and a header generator (`coda-h`).
 
-This documentation describes Coda-C 4.0.
+This documentation describes Coda-C 4.2.
 
 ## Where to start
 

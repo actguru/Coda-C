@@ -1,6 +1,6 @@
 # Coda-C API reference
 
-Reference for Coda-C 4.0. Function declarations below are taken directly from `coda-c.h`. For tutorials see [USAGE.md](USAGE.md).
+Reference for Coda-C 4.2. Function declarations below are taken directly from `coda-c.h`. For tutorials see [USAGE.md](USAGE.md).
 
 - [Conventions](#conventions)
 - [Memory and ownership](#memory-and-ownership)
@@ -37,12 +37,12 @@ void Memory_clean(const void *vp);
 int4 Memory_count(Obj obj);
 int4 Memory_size(Obj obj);
 CodaCLASS* Memory_class(Obj obj);
+huge Class_instanceCount(CodaCLASS *clas);
 Obj Memory_superObject(Obj obj);
 Obj Memory_normalize(Obj obj);
 Obj Memory_spindle(Obj obj,CodaCLASS* newClass);
 Obj Memory_objectToClass(Obj obj,CodaCLASS* newClass);
 CodaCLASS* Memory_reclass(Obj obj,CodaCLASS *clas);
-Obj Memory_aloc(int size,CodaCLASS *clas,int extra);
 int Memory_align(int pow2);
 $RETNONZERO pointer allocC(size_t size);
 void freeC(pointer address);
@@ -70,12 +70,14 @@ void clean_C(const void *vp);
 | `setO_take(var,obj)` | | `freeO(var)`, `var=obj`. Takes your reference. |
 | `isOs(obj)` | | True for a string constant made by `Os()`. |
 
+`Class_instanceCount(&Isa_Name)` is the number of live objects whose class chain includes that class, so a base class counts its subclasses' objects. Classless objects made with `alocO()` count under `&Isa_Void`, and a `NULL` argument means `Void`. The count is an `_Atomic` in the class record and can be read from any thread. A count above zero means the class is in use, which is the first check before unloading a plugin (see [LIMITS.md](LIMITS.md#plugins)).
+
 `Object_Counter` (`_Atomic huge`) is the number of live objects. `Memory_SecurityOn` (default true) scrubs an object's memory when it is destroyed.
 
 Notes:
 
 - `allocC` is `calloc` that aborts when memory runs out. `freeC(NULL)` is allowed.
-- `Memory_reclass` changes an object's class record and returns the old one. `Memory_objectToClass` finds the part of an object that belongs to another class. `Memory_align` sets an alignment requirement checked when subclass objects are built. These are advanced tools.
+- `Memory_reclass` changes an object's class record and returns the old one. It moves the per-class instance counts from the old class to the new one, including the classes below a transparent class (such as `ConstChar` on `Char`), the same classes `Memory_free` counts down. A null or `Os()` object is ignored and returns 0. `Memory_objectToClass` finds the part of an object that belongs to another class. `Memory_align` sets an alignment requirement checked when subclass objects are built. These are advanced tools.
 
 ## Strings
 
@@ -323,9 +325,11 @@ void Global_objectsZero(void);
 ```c
 CDictionary Class_dictionary_unlocked(void);
 void Class_register(Obj obj);
+int Class_unregister(CodaCLASS *clas);
 extern void (*Coda_C_Locker)(bool lockit);
 CDictionary Signature_dictionary_unlocked(void);
 void Signature_register(Char sig);
+int Signature_unregister(char *name);
 Char Signature_fromString(char *str);
 CDictionary Version_dictionary_unlocked(void);
 void Version_register(char *key,char *text);
@@ -339,7 +343,9 @@ Char CMux_Diag(pointer cmux,char *name);
 | `Class_dictionary_unlocked()` | `CDictionary` of every registered class object, by name. The call does not use `Coda_C_Locker`; read it only while no other thread is registering. |
 | `Signature_dictionary_unlocked()` | `CDictionary` of every registered signature key. Same locking rule as above. |
 | `Signature_fromString(name)` | The registered signature constant for `name`, or `NULL`. A signature is matched by this constant, not by the text, so pass its result to `ORespond3` when you look up a function by name at run time. |
-| `Class_register(class)` | Adds a class object to the class dictionary, under `Coda_C_Locker` if set. `CodaClass()` calls it. There is no unregister, so do not `dlclose` a library that defined classes. |
+| `Class_register(class)` | Adds a class object to the class dictionary, under `Coda_C_Locker` if set. `CodaClass()` calls it. A library that defined classes must call `Class_unregister()` before `dlclose` (see [Unloading a plugin](OBJECT_MODEL.md#unloading-a-plugin)). |
+| `Class_unregister(&Isa_Class)` | Removes a class so its library can be unloaded. Returns 0, or `CodaUnreg_Busy` (objects alive, subclasses included), `CodaUnreg_Subclassed` or `CodaUnreg_NotFound`, and then changes nothing. Frees the class's method table and properties. Does not remove signatures. |
+| `Signature_unregister(name)` | Removes a signature. Returns 0, `CodaUnreg_NotFound` if there is no such signature, or `CodaUnreg_Busy` if a registered class still implements it. |
 | `Version_dictionary_unlocked()` | `CDictionary` of version strings. `Version_register(key,text)` adds one. Same locking rule as above. |
 | `Coda_C_Locker` | Optional hook, `0` by default. When set, the library calls `Coda_C_Locker(true)` before it changes or reads a registry and `Coda_C_Locker(false)` after. Install a mutex lock and unlock here before threads start or plugins load. It covers registration only (see [LIMITS.md](LIMITS.md#threads)). |
 | `codac_versions()` | Prints the registered versions to `stderr`. |
