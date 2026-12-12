@@ -36,7 +36,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 
 	#define QWebsite "www.coda-c.com"
 	#define QCopyYears	"2026"
-	#define QVersion	"4.1"
+	#define QVersion	"4.2"
 
 	#define CODA_C_RAW  1
 	#include "./coda-c.h"
@@ -57,6 +57,7 @@ bool DictHash_keydel(Dictionary dict,char *key);
 Obj DictHash_obj4key(Dictionary dict,char *key);
 extern CArray Global_objectPointers;
 void Global_objectAddress_unlocked(pointer address);
+Obj Memory_aloc(int size,CodaCLASS *clas,int extra);
 void Memory_keep2(Obj obj);
 Obj Memory_newOO(CodaCLASS *clas,int count);
 struct CodaStructMeta_ *Memory_metanext(struct CodaStructMeta_ *meta);
@@ -1090,6 +1091,7 @@ Obj Memory_aloc(int size,CodaCLASS *clas,int extra) {
 	meta->count=1;
 	meta->fsegs=0;
 	meta->clas=clas;
+	if (!clas) ++Isa_Void.instances;
 	++Object_Counter;
 	return(meta2obj(meta));
 	}
@@ -1119,8 +1121,10 @@ void Memory_free(Obj obj) {
 		CodaStructMeta *ptr=meta;
 		for(int j=0;ptr && j<CodaMaxMeta;ptr=Memory_metanext(ptr),++j) {
 			CodaCLASS *clas=ptr->clas;
+			if (!clas) --Isa_Void.instances;
 			while (clas) {
 				if (clas->dtor) clas->dtor(meta2obj(ptr));
+				--clas->instances;
 				if (clas->bits!=bits_Trans) break;
 				clas=clas->superClass;
 				}
@@ -1173,11 +1177,25 @@ int4 Memory_count(Obj obj) {
 	return obj2meta0(obj)->count;
 	}
 
+huge Class_instanceCount(CodaCLASS *clas) {
+	return clas ? clas->instances : Isa_Void.instances;
+	}
+
+static void Class_instanceChain(CodaCLASS *clas,int d) {
+	if (!clas) { Isa_Void.instances+=d; return; }
+	while (clas) {
+		clas->instances+=d;
+		if (clas->bits!=bits_Trans) break;
+		clas=clas->superClass;
+		}
+	}
+
 CodaCLASS* Memory_reclass(Obj obj,CodaCLASS *clas) {
-	Assert_(obj);
-	Assert_(!isOs(obj));
+	if (!obj || isOs(obj)) return(0);
 	CodaStructMeta *meta=obj2meta(obj);
-	void *old=meta->clas; meta->clas=clas; return(old);
+	CodaCLASS *oldc=meta->clas; meta->clas=clas;
+	if (oldc!=clas) { Class_instanceChain(oldc,-1); Class_instanceChain(clas,+1); }
+	return(oldc);
 	}
 
 	static int pow2align=0;
@@ -1225,11 +1243,12 @@ static pointer Memory_pack(void *enclosed,int newsize,void *clas) {
 			}
 		obj=Memory_newOOR(clas->superClass,supNel,extra+size+(size?CodaMetaSize:0));
 		if (size)	obj=Memory_pack(obj,size,clas);
-		  else		Memory_reclass(obj,clas);
+		  else		obj2meta(obj)->clas=clas;
 		}
 	  else	{
 		obj=alocOCE(size,clas,extra);
 		}
+	++clas->instances;
 	if (clas->itor) clas->itor(obj);
 	return(obj);
 	}
@@ -1538,4 +1557,39 @@ method$(Char,ToString) {
 	}
 
 #undef class
+
+int Class_unregister(CodaCLASS *clas) {
+	if (!clas) return(CodaUnreg_NotFound);
+	coda_lockit();
+	CDictionary dict=Class_dictionary_unlocked();
+	int result=CodaUnreg_OK;
+	if (Dict_sub(dict,clas->kClass)!=clas->classObject) result=CodaUnreg_NotFound;
+	ei (clas->instances>0) result=CodaUnreg_Busy;
+	  else for(Keyword key=Dictionary_scan(dict);key;key=Dictionary_next(key)) {
+		CodaCLASS *other=classO(key->item);
+		for(other=other->superClass;other;other=other->superClass)
+			if (other==clas) { result=CodaUnreg_Subclassed; break; }
+		if (result) break;
+		}
+	if (!result) {
+		Dict_set(dict,clas->kClass,0);
+		CMux_dtor(clas->classObject);
+		if (clas->properties) { freeO(clas->properties); clas->properties=0; }
+		}
+	coda_unlock();
+	return(result);
+	}
+
+int Signature_unregister(char *name) {
+	coda_lockit();
+	CDictionary sigs=Signature_dictionary_unlocked();
+	Char sig=Dict_sub(sigs,name);
+	int result=(sig ? 0 : CodaUnreg_NotFound);
+	if (sig) for(Keyword key=Dictionary_scan(Class_dictionary_unlocked());key;key=Dictionary_next(key)) {
+		if (CMux_Data4Key(classO(key->item)->classObject,sig)) { result=CodaUnreg_Busy; break; }
+		}
+	if (!result) Dict_set(sigs,name,0);
+	coda_unlock();
+	return(result);
+	}
 

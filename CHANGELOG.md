@@ -3,7 +3,25 @@
 
 ============================================================
 
-## 4.1 (2026-12-08) CURRENT VERSION
+## 4.2 (2026-12-11) CURRENT VERSION
+
+### 🟢 Added
+
+- `Class_instanceCount(&Isa_Class)` returns the number of live objects of a class, counting objects of its subclasses. Classless objects count under `Void`, and `NULL` means `Void`. The count lives in the class record, in the field that was `spare2`, so the layout of `CodaCLASS` on 64-bit platforms does not change.
+
+- `Class_unregister(&Isa_Class)` removes a class so that its shared library can be unloaded. It refuses (and changes nothing) while objects of the class or a subclass are alive, or while a registered subclass exists. It frees the class's method table. `Signature_unregister(name)` removes a signature that no registered class still implements, and returns the same `CodaUnreg_*` codes (`CodaUnreg_Busy` while a class implements it, `CodaUnreg_NotFound` if it is unknown). See "Unloading a plugin" in `docs/OBJECT_MODEL.md`.
+
+### 🟡 Changed
+
+- `Memory_aloc()` is no longer declared in `coda-c.h`. Use `alocO()` and `newO()`.
+- `Memory_reclass()` returns `NULL` for a `NULL` or `Os()` object instead of aborting. It moves the instance count from the old class to the new one, including the classes below a transparent class.
+
+### 🟢 Documentation
+
+- New man pages and reference entries for `Class_instanceCount`, `Class_unregister`, `Signature_unregister` and `Memory_reclass`.
+- New "Unloading a plugin" section in `docs/OBJECT_MODEL.md`, with a working example. `LIMITS.md` and `API.md` now describe how to unload a library that defined classes, in place of "never unload".
+
+## 4.1 (2026-12-08)
  
 ### 🔴 Breaking changes since 4.0
 

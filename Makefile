@@ -2,9 +2,9 @@
 
 .PHONY: default all clean install uninstall test check man man-check
 
-VERSION = 4.1
+VERSION = 4.2
 MAJOR   = 4
-COMPAT  = 4.1
+COMPAT  = 4.2
 MACMIN  = 10.8
 
 UNAME := $(shell uname)

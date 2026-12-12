@@ -1,5 +1,5 @@
 #pragma once
-/* www.coda-c.com  coda-c.h / Version 4.1
+/* www.coda-c.com  coda-c.h / Version 4.2
 
 Copyright (C) 2026 Stephen M. Jones
 
@@ -93,7 +93,8 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 		pointer custom;
 		DTOR1 ekeep;
 		struct Dictionary_* properties;
-		pointer spare2,spare3,spare4;
+		_Atomic huge instances;
+		pointer spare3,spare4;
 		};
 
 	#define	CodaMetaSize	(sizeof(void *)+8)
@@ -314,6 +315,7 @@ CodaClassDef(Void,void,0);
 		static type function$(sig,##__VA_ARGS__)
 
 	#define SubClassOk() static_assert(sizeat(class)%sizeof(void*)==0,"subclass object wrong size?")
+	enum { CodaUnreg_OK=0, CodaUnreg_Busy=1, CodaUnreg_Subclassed=2, CodaUnreg_NotFound=3 };
 void clean_C(const void *vp);
 $RETNONZERO pointer allocC(size_t size);
 void freeC(pointer address);
@@ -381,7 +383,6 @@ Obj Keyword_get_item(Keyword self);
 huge Memory_alocO_max(void);
 Obj Memory_alocO(int size);
 extern _Atomic huge Object_Counter;
-Obj Memory_aloc(int size,CodaCLASS *clas,int extra);
 extern bool Memory_SecurityOn;
 void Memory_free(Obj obj);
 Obj Memory_keep(Obj obj);
@@ -389,6 +390,7 @@ void Memory_clean(const void *vp);
 CodaCLASS* Memory_class(Obj obj);
 int4 Memory_size(Obj obj);
 int4 Memory_count(Obj obj);
+huge Class_instanceCount(CodaCLASS *clas);
 CodaCLASS* Memory_reclass(Obj obj,CodaCLASS *clas);
 int Memory_align(int pow2);
 Obj Memory_newO(Obj obj,int nel);
@@ -413,6 +415,8 @@ Obj Memory_normalize(Obj obj);
 Obj Memory_spindle(Obj obj,CodaCLASS* newClass);
 void *ORespond3(Obj obj,char *sel,Obj *spindle,int noDie,CodaCLASS *superOf);
 Char ToContainer(Obj container);
+int Class_unregister(CodaCLASS *clas);
+int Signature_unregister(char *name);
 CDictionary Version_dictionary_unlocked(void);
 void Version_register(char *key,char *text);
 void codac_versions(void);
