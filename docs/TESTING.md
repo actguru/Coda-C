@@ -21,7 +21,7 @@ A passing run ends like this:
 ok       test_root_info
 ok       test_allocC
 ...
-81 tests, 0 failed
+87 tests, 0 failed
 ```
 
 A failing check prints the file, line and expression before the `not ok` line:
@@ -59,7 +59,7 @@ Every test also checks that `Object_Counter` returns to where it started, so a l
 
 ## Reading the known-issue tests
 
-The tests prefixed `test_known_` document behavior from code reviews that is still imperfect, such as the retain count wrap and the length of hash probe chains. They are skipped by default. Run them with `make -C test check-known`. A known-issue test that starts to fail the other way around, for example because a fix landed, is a signal to promote it to a regular test.
+The tests prefixed `test_known_` document behavior from code reviews that is still imperfect, such as the retain count limit and the length of hash probe chains. They are skipped by default. Run them with `make -C test check-known`. A known-issue test that starts to fail the other way around, for example because a fix landed, is a signal to promote it to a regular test.
 
 ## Adding a test
 

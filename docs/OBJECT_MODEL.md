@@ -2,7 +2,7 @@
 
 How Coda-C objects, classes and virtual calls work underneath. You do not need this to use the library, but it explains the rules in [USAGE.md](USAGE.md) and helps when you debug or contribute.
 
-This page describes the implementation of Coda-C 4.2 on a 64-bit system. Treat the layout as an implementation detail that can change between versions. Code that only uses the functions in [API.md](API.md) is not affected.
+This page describes the implementation of Coda-C 4.3 on a 64-bit system. Treat the layout as an implementation detail that can change between versions. Code that only uses the functions in [API.md](API.md) is not affected.
 
 ## Objects and their header
 
@@ -87,6 +87,10 @@ A subclass object is a single allocation holding one part for each class in its 
 - `superO(obj)` steps to the next part. `spindleO(obj,&Isa_Account)` finds the part for a given class. `normalO(obj)` goes back to the normal address.
 - A virtual function implemented by `Account` receives the `Account` part as its `self`, even when you called it on a `Savings`. That is why code in a base class that will be subclassed must reach its fields through `self$`, which the `$` property macros do.
 - Each header is 16 bytes, so the storage of every part except the last (the root class's) must be a multiple of 8 bytes for the header after it to stay aligned. `SubClassOk()` checks this at compile time for the subclass it follows. A base class can have any size, since nothing follows it, which is why the `xyzperson.c` example can use a one-byte base.
+
+### Classes that must not be subclassed
+
+`Array`, `CArray`, `Dictionary` and `CDictionary` must not be subclassed, either transparently (`CodaClassTransC()`) or with storage of their own. A transparent subclass replaces the class record in the container's header, and the container retains and releases its elements through that record's `ekeep` and `etor` hooks, which `CodaClassTransC()` sets to 0: elements are not retained, and the container keeps dangling pointers once their owners release them. A subclass with storage puts its own part in front of the container's, so `Array_` and `Dictionary_` functions given the object reach the wrong part. To add behavior, wrap the container in a class of your own that holds it as a field.
 
 ### Changing a base class without rebuilding its subclasses
 
@@ -186,6 +190,8 @@ Because the key is compared by address, each signature must have exactly one def
 
 Classes register themselves from a constructor function, so a shared library that is loaded with `dlopen` at run time adds its classes and signatures to the registries as it loads. The host can then find a class by name, create objects of it and call its virtual functions without any compile-time knowledge of it. The plugin below subclasses `Base`, which lives in a separate library the host links, overrides `val`, and defines a new signature, `describe`, that the host has never seen.
 
+A class must be quiet while methods are added to it: no other thread may be calling methods on objects of that class, or creating them, at the same time. Method calls read the class's method table without a lock, and adding a method can rebuild the table and free the old one, so a call running on another thread can read freed memory. `Coda_C_Locker` does not prevent this. It matters when a plugin loaded at run time adds methods to a class that is already in use, such as a host class; a plugin that only defines new classes of its own is safe to load while the program runs, because nothing calls those classes yet.
+
 `plugin.c`:
 
 ```c
@@ -270,6 +276,8 @@ A plugin can be unloaded once nothing in the library points into it. `Class_unre
 4. frees the class's method table and its properties dictionary.
 
 When it refuses it changes nothing, so the host can free the objects and try again. Then `Signature_unregister("describe")` removes each signature that the plugin defined. It refuses (returns `CodaUnreg_Busy`) while a registered class still implements the signature, so it can never remove one that another library uses, such as `val`.
+
+Neither `Class_unregister()` nor `Signature_unregister()` can see methods that a plugin added to classes it did not define, for example a method added to a host class with `codac_sig()` or `method$()`. Those method tables keep pointers into the plugin, and the first call after `dlclose` crashes. The plugin must track every such method itself and remove each one before it is unloaded, with `codac_sig(Class_Host,sig,0)`, while that class is quiet. Also check the result of each `Signature_unregister()` call: `CodaUnreg_Busy` means a class still implements the signature, and the plugin must not be unloaded yet.
 
 `plugin.c` (the new part; the class is the same as above):
 

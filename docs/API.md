@@ -1,6 +1,6 @@
 # Coda-C API reference
 
-Reference for Coda-C 4.2. Function declarations below are taken directly from `coda-c.h`. For tutorials see [USAGE.md](USAGE.md).
+Reference for Coda-C 4.3. Function declarations below are taken directly from `coda-c.h`. For tutorials see [USAGE.md](USAGE.md).
 
 - [Conventions](#conventions)
 - [Memory and ownership](#memory-and-ownership)
@@ -93,7 +93,7 @@ Char Array_Join(Array array,char *delimiter);
 | `Char_Value(s)` | **New** string copying `s`. `NULL` in, `NULL` out. |
 | `Char_F(format,...)` | **New** string built like `printf`. Output over 4,095 characters is cut off. |
 | `Char_NewBlock(proto,count,address)` | **New** `Char` object of `count` bytes copied from `address`. The bytes are copied as given with no terminator added. `NULL` when `count` is 0 or less. |
-| `Array_Join(array,delimiter)` | **New** string joining the `Char` elements of an array with `delimiter`. Non-string elements are skipped. `""` if there are none, `NULL` for a `NULL` array. |
+| `Array_Join(array,delimiter)` | **New** string joining the `Char` elements of an array with `delimiter`. Non-string elements are skipped. `""` if there are none, `NULL` for a `NULL` array or when the result would pass the object size limit (16,777,215 bytes with its terminator). |
 | `Os("text")` | A string constant object. Takes a string literal only. Never freed, `countO` is 0, `kindO` is `ConstChar`. |
 
 `ConstChar` is a transparent subclass of `Char`, so every `Char` function accepts an `Os` constant. Do not modify the characters of an `Os` constant.
@@ -138,9 +138,9 @@ Char Array_Diag(Array array);
 | `Array_removeObject` | Removes every element equal to `object` (same address). Returns how many. |
 | `Array_removeAll` | Removes and releases every element. Returns nothing; an empty array is left as it is. |
 | `Array_insertBlock` / `Array_takeBlock` | Insert `count` pointers from `block` at `index`, retaining them or taking them. Return `false` if `count` is less than 1 or `index` is not valid. |
-| `Array_removeBlock` | Removes `count` elements starting at `dix`. Elements are released last to first. Returns `false` if the range is not valid or `count` is less than 1. |
-| `Array_NewBlock` | **New** array from a block of pointers. A `proto` of `NULL` makes an `Array`; pass a `CArray` object for a raw one. |
-| `Array_rawAddress` | Pointer to the internal vector. Invalid after the array changes. |
+| `Array_removeBlock` | Removes `count` elements starting at `dix`. Elements are released last to first. Returns `false` if the range is not valid or `count` is negative. A `count` of 0 at a valid `dix` returns `true`. |
+| `Array_NewBlock` | **New** array from a block of pointers. A `proto` of `NULL` makes an `Array`; pass a `CArray` object for a raw one. No other class: containers must not be subclassed. |
+| `Array_rawAddress` | Pointer to the internal vector. Invalid after the array changes. Do not pass it, or a pointer into it, back to `Array_insertBlock` or `Array_takeBlock` on the same array (marked `$FROZEN_ARRAY`). |
 | `Array_set_name` / `Array_get_name` (`Array_name`) | Optional name used in diagnostics. A `NULL` or empty name clears it. The name is copied. |
 | `Array_toaSet` / `Array_isaSet` | Mark an array as a set and test the mark. This is a label only. The library does not keep elements unique. |
 
@@ -197,6 +197,8 @@ for(Keyword k=Dictionary_scan(dict);k;k=Dictionary_next(k))
 | `Dictionary_autoDisable(dict,true)` | Stops the automatic switch to hashing. Returns the threshold, 32. |
 | `Dictionary_hash_default(dict)` | Turns hashing on with the built-in hash now. |
 | `Dictionary_hash(dict,hasher)` | Turns hashing on with your own `uint32_t (*)(const char *)`. A `NULL` hasher drops the index and returns to the plain list; combine it with `Dictionary_autoDisable` to keep it off. |
+
+The built-in hash used by `Dictionary_hash_default` and by automatic hashing (FNV-1a with a final mix) has no per-process seed, so it is the same in every run. Someone who controls the keys, for example field names or words read from untrusted input, can choose keys that collide, and every insert and lookup then walks one long chain: building a dictionary of n such keys takes time proportional to n². In testing, 10,000 chosen keys were about 180 times slower than 10,000 ordinary ones. For dictionaries keyed by untrusted input, pass a seeded hash function of your own to `Dictionary_hash()`, for example one that mixes a random value chosen at program start into the hash. Call it once after creating the dictionary; automatic hashing at 32 keys keeps a hasher that is already set.
 
 A custom hasher must return `uint32_t` and must give equal strings equal values. Keys that hash alike are handled correctly, only slower.
 
@@ -283,6 +285,8 @@ Shorthand available only if you define `CODA_C_RAW` before including the header:
 
 For the hooks (`dtor`, `itor`, `etor`, `ekeep`, `kize`, `bits`) see [OBJECT_MODEL.md](OBJECT_MODEL.md#classes-and-subclasses).
 
+`Array`, `CArray`, `Dictionary` and `CDictionary` must not be subclassed, either transparently (`CodaClassTransC()`) or with storage of their own. A transparent subclass replaces the class record in the container's header, and the container retains and releases its elements through that record's `ekeep` and `etor` hooks, which `CodaClassTransC()` sets to 0: elements are not retained, and the container keeps dangling pointers once their owners release them. A subclass with storage puts its own part in front of the container's, so `Array_` and `Dictionary_` functions given the object reach the wrong part. To add behavior, wrap the container in a class of your own that holds it as a field.
+
 ## Messages, errors and assertions
 
 ```c
@@ -318,7 +322,7 @@ void Global_objectAddress(pointer address);
 void Global_objectsZero(void);
 ```
 
-`Global_objectAddress(&variable)` records a global object variable so `Global_objectsZero()` can release and clear it. The library registers its own registries this way. Call `Global_objectsZero()` near the end of `main`, after every other thread has exited, when you want a leak checker to report nothing. It takes no lock.
+`Global_objectAddress(&variable)` records a global object variable so `Global_objectsZero()` can release and clear it. The library registers its own registries this way. Call `Global_objectsZero()` near the end of `main`, after every other thread has exited, when you want a leak checker to report nothing. It takes no lock. Destructors it runs must not call `Global_objectAddress()`: recording a global during the walk can move the list being walked (undefined behavior), and that global is not released.
 
 ## Registries and diagnostics
 
@@ -347,7 +351,7 @@ Char CMux_Diag(pointer cmux,char *name);
 | `Class_unregister(&Isa_Class)` | Removes a class so its library can be unloaded. Returns 0, or `CodaUnreg_Busy` (objects alive, subclasses included), `CodaUnreg_Subclassed` or `CodaUnreg_NotFound`, and then changes nothing. Frees the class's method table and properties. Does not remove signatures. |
 | `Signature_unregister(name)` | Removes a signature. Returns 0, `CodaUnreg_NotFound` if there is no such signature, or `CodaUnreg_Busy` if a registered class still implements it. |
 | `Version_dictionary_unlocked()` | `CDictionary` of version strings. `Version_register(key,text)` adds one. Same locking rule as above. |
-| `Coda_C_Locker` | Optional hook, `0` by default. When set, the library calls `Coda_C_Locker(true)` before it changes or reads a registry and `Coda_C_Locker(false)` after. Install a mutex lock and unlock here before threads start or plugins load. It covers registration only (see [LIMITS.md](LIMITS.md#threads)). |
+| `Coda_C_Locker` | Optional hook, `0` by default. When set, the library calls `Coda_C_Locker(true)` before it changes or reads a registry and `Coda_C_Locker(false)` after. Install a mutex lock and unlock here before threads start or plugins load. It covers registration only (see [LIMITS.md](LIMITS.md#threads)). Method calls take no lock, so a class must be quiet (no other thread calling or creating its objects) while methods are added to it (see [LIMITS.md](LIMITS.md#plugins)). |
 | `codac_versions()` | Prints the registered versions to `stderr`. |
 | `ToContainer(obj)` | **New** string describing an object and everything in it, for example `(red, blue, {k : v})`. Strings come out as themselves. Can be very long. |
 | `obj_(Info,obj)` | **New** one-line description of an object, from its class. |

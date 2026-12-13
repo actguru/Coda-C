@@ -1,6 +1,6 @@
 # Limits, behavior to know, and known issues
 
-What Coda-C 4.2 will and will not do, with the numbers that were measured. The [Known issues](#known-issues) section describes the library as of this version and may be out of date after later releases.
+What Coda-C 4.3 will and will not do, with the numbers that were measured. The [Known issues](#known-issues) section describes the library as of this version and may be out of date after later releases.
 
 ## Summary
 
@@ -8,12 +8,14 @@ What Coda-C 4.2 will and will not do, with the numbers that were measured. The [
 | --- | --- |
 | Single object size | Up to 16,777,215 bytes (24 bits), for `newO`, `newOC` and `alocO` alike. `Memory_alocO_max()` returns the limit |
 | Subclass storage | The parts of a subclass object in front of its root class total under 65,520 bytes, headers included |
-| Retain count | 65,535 at most, then it wraps |
+| Retain count | 65,535 at most, then it stays there and the object is never freed |
 | `Char_F` result | 4,095 characters, longer output is cut off |
 | `Array` / `Dictionary` size | Not limited by the object size limit |
 | Strings passed as objects | Must be `Char` objects or `Os()` constants |
+| Subclassing containers | `Array`, `CArray`, `Dictionary` and `CDictionary` must not be subclassed |
 | Compiler | gcc or clang with `-std=gnu17` |
 | Threads | Objects and containers are not synchronized |
+| Dictionary hash | No seed: keys from untrusted input can be chosen to collide. Use `Dictionary_hash()` with a seeded hasher for those |
 
 ## Plain C strings are not objects
 
@@ -28,6 +30,10 @@ What Coda-C 4.2 will and will not do, with the numbers that were measured. The [
 Going the other way is always fine: any `Char` or `Os` constant is a valid `char *`.
 
 `Os` takes a string literal, not a variable. Do not write to an `Os` constant.
+
+## Containers cannot be subclassed
+
+`Array`, `CArray`, `Dictionary` and `CDictionary` must not be subclassed, either transparently (`CodaClassTransC()`) or with storage of their own. A transparent subclass replaces the class record in the container's header, and the container retains and releases its elements through that record's `ekeep` and `etor` hooks, which `CodaClassTransC()` sets to 0: elements are not retained, and the container keeps dangling pointers once their owners release them. A subclass with storage puts its own part in front of the container's, so `Array_` and `Dictionary_` functions given the object reach the wrong part. To add behavior, wrap the container in a class of your own that holds it as a field. Nothing checks this at compile or run time.
 
 ## Object size
 
@@ -52,7 +58,7 @@ A subclass object keeps the storage of every subclass part in front of its root 
 
 ## Retain counts
 
-The retain count is 16 bits. Counting from 1, the 65,535th `keepO` call takes it past 65,535 and it becomes 0. A count of 0 means "never freed", so from then on `freeO` does nothing and the object leaks. There is no warning. This was measured on 4.2: the count read 0 after 65,535 calls.
+The retain count is 16 bits. Counting from 1, the 65,534th `keepO` call takes it to 65,535, the maximum, and it stays there. An object at the maximum is never freed: `keepO` and `freeO` leave the count alone and the object leaks. There is no warning. `countO` reports 65,535. Before 4.3 the count wrapped to 0, which also meant "never freed".
 
 If one object may be shared by more than 65,534 owners, give each group its own object or keep your own counter.
 
@@ -80,6 +86,7 @@ These are gentler:
 | `Dictionary_removeKey` for a missing key | `false` |
 | `freeO(NULL)`, `keepO(NULL)` | no effect |
 | `Array_count(NULL)`, `Dictionary_count(NULL)` | `0` |
+| `Array_Join` result over the object size limit | `NULL`; `ToContainer` shows `?ToContainer-Overflow?` |
 
 `Die_` and `Assert_` abort, so the process ends with `SIGABRT`. `Quit_` exits with status -1 (255). `Die_hook` and `Msg_hook` let you capture the message. After the hook returns the program still ends, unless the hook itself jumps away, as in the next section.
 
@@ -153,11 +160,17 @@ Some systems add `-fexceptions` to their default compiler flags, so the same cod
 
 The retain count and `Object_Counter` are atomic, and `keepO` and `freeO` update the count with a compare-and-swap loop. That makes retaining and releasing safe, but only for an object the caller already holds a reference to: retaining an object while another thread releases its last reference is still a race. `Array` and `Dictionary` have no locks. Treat objects as belonging to one thread at a time, or add your own locking around shared ones.
 
-The class, signature and version registries have an optional lock hook, `Coda_C_Locker`, which is `0` by default. Set it to a function that locks and unlocks your own mutex and the registration functions call it, so plugins can be loaded or classes registered from several threads. Classes that register in constructors before `main` need no lock, because nothing else is running yet. The hook covers registration only: `Class_dictionary_unlocked()` and its relatives hand back the raw dictionary, and `Global_objectAddress()` uses the same hook. `Global_objectsZero()` takes no lock: it is for the end of the program, to let a leak checker see a balanced `Object_Counter`, so call it only after every other thread has exited.
+The class, signature and version registries have an optional lock hook, `Coda_C_Locker`, which is `0` by default. Set it to a function that locks and unlocks your own mutex and the registration functions call it, so plugins can be loaded or classes registered from several threads. Classes that register in constructors before `main` need no lock, because nothing else is running yet. The hook covers registration only: `Class_dictionary_unlocked()` and its relatives hand back the raw dictionary, and `Global_objectAddress()` uses the same hook. `Global_objectsZero()` takes no lock: it is for the end of the program, to let a leak checker see a balanced `Object_Counter`, so call it only after every other thread has exited. The destructors it runs must not call `Global_objectAddress()`, because recording a global during the walk can move the list being walked (undefined behavior) and that global is not released.
 
 ## Plugins
 
-Classes in a shared library loaded with `dlopen` register themselves and work like any other class (see [OBJECT_MODEL.md](OBJECT_MODEL.md#loading-classes-from-a-plugin)). Do not `dlclose` a library that defined a class or signature until it has called `Class_unregister()` and `Signature_unregister()` (see [Unloading a plugin](OBJECT_MODEL.md#unloading-a-plugin)). The registries keep pointers into it, and the next use crashes. Free all objects of such a class first, and keep the library loaded until the process ends. `Class_instanceCount(&Isa_Name)` tells you whether any objects of a class are still alive, including objects of its subclasses. A count of zero is necessary before an unload, but not enough, because the registries still point into the library.
+Classes in a shared library loaded with `dlopen` register themselves and work like any other class (see [OBJECT_MODEL.md](OBJECT_MODEL.md#loading-classes-from-a-plugin)). Do not `dlclose` a library that defined a class or signature until it has called `Class_unregister()` and `Signature_unregister()` (see [Unloading a plugin](OBJECT_MODEL.md#unloading-a-plugin)). The registries keep pointers into it, and the next use crashes. Free all objects of such a class first, and keep the library loaded until the process ends. `Class_instanceCount(&Isa_Name)` tells you whether any objects of a class are still alive, including objects of its subclasses. A count of zero is necessary before an unload, but not enough, because the registries still point into the library. Neither `Class_unregister()` nor `Signature_unregister()` can see methods that a plugin added to classes it did not define, for example a method added to a host class with `codac_sig()` or `method$()`. Those method tables keep pointers into the plugin, and the first call after `dlclose` crashes. The plugin must track every such method itself and remove each one before it is unloaded, with `codac_sig(Class_Host,sig,0)`, while that class is quiet. Also check the result of each `Signature_unregister()` call: `CodaUnreg_Busy` means a class still implements the signature, and the plugin must not be unloaded yet.
+
+A class must be quiet while methods are added to it: no other thread may be calling methods on objects of that class, or creating them, at the same time. Method calls read the class's method table without a lock, and adding a method can rebuild the table and free the old one, so a call running on another thread can read freed memory. `Coda_C_Locker` does not prevent this. It matters when a plugin loaded at run time adds methods to a class that is already in use, such as a host class; a plugin that only defines new classes of its own is safe to load while the program runs, because nothing calls those classes yet.
+
+## Dictionary hashing has no seed
+
+The built-in hash (FNV-1a with a final mix) has no per-process seed, so it is the same in every run. Someone who controls the keys, for example field names or words read from untrusted input, can choose keys that collide, and every insert and lookup then walks one long chain: building a dictionary of n such keys takes time proportional to n². In testing, 10,000 chosen keys were about 180 times slower than 10,000 ordinary ones. For dictionaries keyed by untrusted input, pass a seeded hash function of your own to `Dictionary_hash()`, for example one that mixes a random value chosen at program start into the hash. Call it once after creating the dictionary; automatic hashing at 32 keys keeps a hasher that is already set.
 
 ## Iteration order
 
@@ -180,5 +193,5 @@ As of version 3.7. These were found by running the library under AddressSanitize
 | Issue | Effect | Workaround |
 | --- | --- | --- |
 | Subclass storage not a multiple of 8 bytes | A subclass whose own storage is, for example, a `short` puts the next object header at a misaligned address. UBSan reports it, and stricter CPUs may fault. | Add `SubClassOk();` after every subclass, which turns the mistake into a compile error. Pad the storage to a multiple of 8 bytes. |
-| Retain count wraps silently | See [Retain counts](#retain-counts). | Keep sharing under 65,535. |
+| Retain count saturates silently | See [Retain counts](#retain-counts). | Keep sharing under 65,535. |
 | `coda-h` copies source lines into fixed buffers | A very long source line can overflow a buffer or abort the generator. | Keep source lines under 255 characters in the files `coda-h` reads. |

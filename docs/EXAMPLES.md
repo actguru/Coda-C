@@ -1,6 +1,6 @@
 # Examples
 
-The `examples/` folder holds eight small programs, and the `unplug/` folder holds one larger example in four files. Each program ends with a comment showing its expected output. This page says what each one teaches, and shows the output from a real run on 4.2.
+The `examples/` folder holds eight small programs, and the `unplug/` folder holds one larger example in four files. Each program ends with a comment showing its expected output. This page says what each one teaches, and shows the output from a real run on 4.3.
 
 ## Building and running
 

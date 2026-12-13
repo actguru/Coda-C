@@ -1,6 +1,6 @@
 # Coda-C function reference
 
-Generated from `coda-c.h` 4.2 and the entries in `entries.txt` by `mangen.py`. Do not edit by hand.
+Generated from `coda-c.h` 4.3 and the entries in `entries.txt` by `mangen.py`. Do not edit by hand.
 
 ## Array
 
@@ -38,6 +38,8 @@ void Array_add(Array self, Obj obj);
 Appends `obj` to `self`. The array keeps its own reference, so the caller still owns its reference and must release it. To hand the caller's reference to the array instead, use `Array_takeObject()`. `Array_add()` is a macro for `Array_addObject()`.
 
 **Returns.** nothing. Appending cannot fail.
+
+**Notes.** Array, CArray, Dictionary and CDictionary must not be subclassed, transparently or with storage. A transparent subclass replaces the class record that holds their element hooks, so its elements are not retained and the container keeps dangling pointers. A subclass with storage puts its own part in front of the container's, so the container functions are handed the wrong part. Wrap the container in a class of your own instead.
 
 ```c
 cleanO Array a=newO(Array);
@@ -233,7 +235,7 @@ bool Array_removeBlock(Array self, int dix, int count);
 
 Removes `count` elements starting at `dix` and releases them, last to first.
 
-**Returns.** true on success. false if `count` is less than 1 or the range does not lie inside the array, in which case nothing changes.
+**Returns.** true on success, including `count` 0 at a valid `dix`. false if `count` is negative or the range does not lie inside the array, in which case nothing changes.
 
 ```c
 cleanO Array a=newO(Array);
@@ -281,7 +283,7 @@ Creates a new string by copying the `Char` elements of `array` in order, with `d
 
 Elements that are not `Char` objects are skipped and add no delimiter. String constants made with `Os()` count as `Char`. A `NULL` `delimiter` is the same as an empty string.
 
-**Returns.** A new `Char` that the caller must release with `freeO()`. An array with no `Char` elements gives an empty string, and a `NULL` `array` gives `NULL`.
+**Returns.** A new `Char` that the caller must release with `freeO()`. An array with no `Char` elements gives an empty string, and a `NULL` `array` gives `NULL`. `NULL` is also returned, and nothing is allocated, when the result would be longer than the object size limit, `Memory_alocO_max()` (16,777,215 bytes with its terminator).
 
 ```c
 cleanO Array a=newO(Array);
@@ -303,7 +305,7 @@ Array Array_NewBlock(Array proto, int count, pointer block);
 
 `Array_NewBlock()` creates a new array holding the `count` pointers of `block`. The pointers are copied, so the block stays yours. If the array class retains its elements, as Array does, each element is retained. A CArray does not retain them.
 
-`proto` chooses the class of the new array, such as a class object for CArray. `NULL` gives an Array.
+`proto` chooses the class of the new array, such as a class object for CArray. `NULL` gives an Array. It must be Array or CArray: these classes must not be subclassed.
 
 **Returns.** The new array. The caller must release it with `freeO()`.
 
@@ -326,7 +328,7 @@ pointer Array_rawAddress(Array self);
 
 `Array_rawAddress()` returns the location of the internal vector of elements, which can be read as an array of pointers, or sorted with `qsort()`.
 
-The address becomes invalid when the array is modified, so use it only until the next change.
+The address becomes invalid when the array is modified, so use it only until the next change. Do not pass it, or a pointer into it, back to `Array_insertBlock()` or `Array_takeBlock()` on the same array: the insert can move or free the elements while they are being copied.
 
 **Returns.** The address of the first element.
 
@@ -518,7 +520,9 @@ Char ToContainer(Obj container);
 
 `ToContainer()` is a diagnostic function that returns a string showing the contents of `container`, which may be an Array, a Dictionary or another object. It is meant for debugging. The string can become very long for a large container.
 
-**Returns.** A new string. The caller must release it with `freeO()`.
+A container that holds itself, directly or through other containers, is shown as `<cycle>` where it repeats. Nesting deeper than 16 levels is shown as `?full?`. If the text for one container would pass the object size limit, it is replaced by `?ToContainer-Overflow?` (or `?Dict-ToStringSub-Overflow?` for one dictionary entry).
+
+**Returns.** A new string. The caller must release it with `freeO()`. Some results are string constants, which `freeO()` ignores.
 
 ```c
 cleanO Array a=newO(Array);
@@ -630,6 +634,8 @@ A class that is only a base, with no subclass of its own in front of it, may hav
 
 **Errors.** The compile fails with the message "subclass object wrong size?" if the storage size is not a multiple of 8. Choose a storage type of the right size, such as `huge`, a pointer, or a struct padded to a multiple of 8.
 
+**Notes.** Array, CArray, Dictionary and CDictionary must not be subclassed, transparently or with storage. A transparent subclass replaces the class record that holds their element hooks, so its elements are not retained and the container keeps dangling pointers. A subclass with storage puts its own part in front of the container's, so the container functions are handed the wrong part. Wrap the container in a class of your own instead.
+
 ```c
 #include <coda-c.h>
 #define class Base
@@ -724,6 +730,8 @@ void Dict_set(Dictionary self, char *key, Obj obj);
 Sets `key` to `obj` in `self`. The key string is copied, and the dictionary keeps its own reference to `obj`, so the caller still owns its reference and must release it. Use `Dictionary_takeKey()` to hand the caller's reference over instead.
 
 If the key already exists its old value is released and replaced. A `NULL` `obj` removes the key. `Dict_set()` is a macro for `Dictionary_setKey()`.
+
+**Notes.** Array, CArray, Dictionary and CDictionary must not be subclassed, transparently or with storage. A transparent subclass replaces the class record that holds their element hooks, so its elements are not retained and the container keeps dangling pointers. A subclass with storage puts its own part in front of the container's, so the container functions are handed the wrong part. Wrap the container in a class of your own instead.
 
 ```c
 cleanO Dictionary d=newO(Dictionary);
@@ -1018,6 +1026,8 @@ void Dictionary_hash(Dictionary dict, uint32_t (*hasher)(const char *string));
 
 Builds a hash index for `dict` now, using `hasher` to hash key strings. The hasher must return the same value for equal strings. Keys that hash to the same value are handled correctly, only slower. A `NULL` `hasher` drops the index and returns to a plain list; combine it with `Dictionary_autoDisable()` to keep it off.
 
+**Notes.** Use `Dictionary_hash()` with a seeded hash function for dictionaries whose keys come from untrusted input: the default hash has no seed, so such keys can be chosen to collide (see `Dictionary_hash_default()`). Once a hasher is set, automatic hashing leaves it alone.
+
 ```c
 static uint32_t sum(const char *s) { uint32_t h=0; while(*s) h+=(unsigned char)*s++; return h; }
 int main(void) {
@@ -1040,6 +1050,8 @@ void Dictionary_hash_default(Dictionary dict);
 ```
 
 Builds a hash index for `dict` now, using the library's default hash. The default is FNV-1a followed by a final mixing step.
+
+**Notes.** The default hash has no per-process seed, so it is the same in every run. Someone who controls the keys, for example field names read from untrusted input, can choose keys that collide, and every insert and lookup then walks one long chain: a dictionary of n such keys takes time proportional to n squared to build. For dictionaries keyed by untrusted input, pass a seeded hash function of your own to `Dictionary_hash()`. Call it once after creating the dictionary; automatic hashing keeps a hasher that is already set.
 
 ```c
 cleanO Dictionary d=newO(Dictionary);
@@ -1639,6 +1651,8 @@ void Global_objectsZero(void);
 
 It is meant for leak testing at the end of the program. It takes no lock, so call it only after every other thread has exited, and do not use the registries or the objects it released afterwards.
 
+The destructors it runs must not call `Global_objectAddress()`. Recording a new global during the walk can move the list being walked, which is undefined behavior, and the new global would not be released.
+
 ```c
 Char name=Char_Value("coda");
 Global_objectAddress(&name);
@@ -1840,6 +1854,8 @@ It refuses and changes nothing when the class cannot go yet. It returns CodaUnre
 
 The call uses Coda_C_Locker. It cannot stop another thread from creating an object of the class while it runs, so make sure no thread is using the class. Signatures are not removed, because the library cannot tell which ones the class defined. Remove each signature that the library defined with `Signature_unregister()`. Version strings that the library registered with `Version_register()` point into it too: remove each with Dict_set(Version_dictionary_unlocked(),key,0).
 
+Methods that the library added to classes it did not define, such as a host class, are not seen by `Class_unregister()` or `Signature_unregister()`. The library must track each of them itself and remove it before it is unloaded, with codac_sig(Class_Host,sig,0), while that class is quiet.
+
 **Returns.** 0 on success, otherwise CodaUnreg_Busy, CodaUnreg_Subclassed or CodaUnreg_NotFound.
 
 ```c
@@ -1963,5 +1979,7 @@ void codac_sig(pointer cmux, char *key, pointer data);
 ```
 
 `codac_sig()` registers the function `data` for the signature `key` in the class object `cmux`, and records the signature with `Signature_register()`. It is normally called through the `CodaSig()` macro, which the method$() macro uses, so programs do not usually call it.
+
+**Notes.** The class must be quiet while methods are added to it: no other thread may call methods on objects of that class, or create them, at the same time. Method calls read the method table without a lock, and adding a method can rebuild the table and free the old one. Coda_C_Locker does not prevent this. It matters when a plugin loaded at run time adds methods to a class that is already in use.
 
 See also: [`Signature_register`](#signature_register), [`ORespond3`](#orespond3), [`obj_`](#obj_-super_)
