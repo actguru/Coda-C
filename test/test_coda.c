@@ -9,6 +9,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <signal.h>
+#include <limits.h>
 
 // ---------------------------------------------------------------- mini harness
 static int t_run=0,t_fail=0,t_cur_fail=0;
@@ -472,6 +473,24 @@ static void test_array_name_and_set(void) {
 	CHECK(Array_isaSet(a));
 	}
 
+// Array_Join used to add sizes in int: 65,536 elements and a 65,536-byte delimiter wrapped to a
+// ~64 KB buffer and strcpy wrote past it (deep review H2). Now a result over the object size
+// limit returns NULL, and ToContainer shows a marker instead.
+static void test_array_join_size_overflow(void) {
+	{
+	cleanO Array a=newO(Array);
+	for(int j=0;j<65536;++j) Array_add(a,Os("x"));
+	char *delim=allocC(65537); memset(delim,'-',65536);
+	CHECK(Array_Join(a,delim)==0);
+	freeC(delim);
+	}
+	cleanO Array big=newO(Array);                  // two 9 MB strings: the joined text is over 16 MB
+	for(int j=0;j<2;++j) { Char s=newOC(Char,9000001); memset(s,'a',9000000); Array_take(big,s); }
+	CHECK(Array_Join(big,0)==0);
+	cleanO Char t=ToContainer(big);
+	CHECK_STR(t,"?ToContainer-Overflow?");
+	}
+
 static void test_array_join(void) {
 	cleanO Array a=newO(Array);
 	CHECK(Array_Join(0,",")==0);
@@ -746,6 +765,49 @@ static void test_dict_destructor_reentrancy_linked_list_mode(void) {
 	reent_dict=0;
 	}
 
+// Destroying a container while a value's destructor removes another key or element from it
+// (deep review M1): use-after-free / double free in list mode, an abort in hash mode, and a
+// use-after-free in Array_dtor. The containers now detach their contents first.
+static void dict_dtor_value_removes_key(bool hashed) {
+	Dict d=newO(Dict);
+	if (hashed) Dictionary_hash_default(d); else Dictionary_autoDisable(d,1);
+	reent_dict=d;
+	Dict_take(d,"older",new_counted(1));
+	Reent r=newO(Reent); r->victim="older";      // walked first: newest key first
+	Dict_take(d,"newer",r);
+	Reent self_rm=newO(Reent); self_rm->victim="self";
+	Dict_take(d,"self",self_rm);                 // removes its own key
+	dtor_n=0;
+	freeO(d);
+	CHECK_EQ(dtor_n,1);                          // "older" still released exactly once
+	reent_dict=0;
+	}
+static void test_dict_dtor_reentrancy(void) {
+	dict_dtor_value_removes_key(0);
+	dict_dtor_value_removes_key(1);
+	}
+
+static Array sib_owner=0;
+#define class Sib
+struct Sib_ { pointer sibling; };
+CodaClassDef(Sib,struct Sib_,Root);
+CodaClassZeros(itor,kize,etor,ekeep,bits);
+static void $(dtor) { if (_ sibling && sib_owner) Array_removeObject(sib_owner,_ sibling); }
+CodaClass(Sib,struct Sib_,Root);
+#undef class
+
+static void test_array_dtor_reentrancy(void) {
+	Array a=newO(Array);
+	sib_owner=a;
+	Counted c=new_counted(7);
+	Sib s=newO(Sib); s->sibling=c;               // released first (last element), removes c
+	Array_take(a,new_counted(1)); Array_take(a,c); Array_take(a,s);
+	dtor_n=0;
+	freeO(a);
+	CHECK_EQ(dtor_n,2);                          // both Counted released exactly once
+	sib_owner=0;
+	}
+
 // ---------------------------------------------------------------- Keyword
 static void test_keyword(void) {
 	Counted c=new_counted(1);
@@ -967,11 +1029,13 @@ static void test_known_retain_count_wrap(void) {
 	dtor_n=0;
 	Counted c=new_counted(1);
 	for(int j=0;j<70000;++j) keepO(c);
-	// DISABLE // CHECK(countO(c)!=0); // today: stuck at 0 // XXX IS OK!  11/25/2026
+	CHECK_EQ(countO(c),65535);                    // 4.3: sticks at the maximum, no wrap to 0
 	for(int j=0;j<70000;++j) freeO(c);
 	freeO(c);
-	if (countO(c)==0) { short *countptr=(((short*)c)-2); *countptr=1; freeO(c); } // XXX PATCH: immortal ok
-	CHECK_EQ(dtor_n,1);                           // today: never destroyed, leaks
+	CHECK_EQ(countO(c),65535);                    // and is never freed
+	CHECK_EQ(dtor_n,0);
+	{ unsigned short *countptr=(((unsigned short*)c)-2); *countptr=1; freeO(c); }   // release it for the leak check
+	CHECK_EQ(dtor_n,1);
 	}
 
 // Probe chains: sequential keys in a 4096 slot table should not probe hundreds of slots.
@@ -1079,6 +1143,118 @@ static void test_class_unregister(void) {
 // Not testable safely, so this is left as documentation only.
 
 // ---------------------------------------------------------------- main
+// ---------------------------------------------------------------- 4.2 review fixes (in 4.3)
+static void test_array_remove_block_overflow_rejected(void) {
+	cleanO Array a=newO(Array);
+	for(int j=0;j<3;++j) Array_take(a,new_counted(j));
+	CHECK(!Array_removeBlock(a,1,INT_MAX));      // dix+count overflowed and passed in 4.2
+	CHECK(!Array_removeBlock(a,INT_MAX,1));
+	CHECK(!Array_removeBlock(a,INT_MAX,INT_MAX));
+	CHECK(!Array_removeBlock(a,3,1));
+	CHECK(!Array_removeBlock(a,0,-1));
+	CHECK(Array_removeBlock(a,3,0));
+	CHECK_EQ(Array_count(a),3);
+	cleanO CArray c=newO(CArray);                 // no element destructor: a different code path
+	Array_insertAt(c,0,Os("x"));
+	CHECK(!Array_removeBlock(c,1,INT_MAX));
+	CHECK_EQ(Array_count(c),1);
+	}
+
+static void dict_remove_object_dtor_removes_next(bool hashed) {
+	cleanO Dict d=newO(Dict);
+	if (hashed) Dictionary_hash_default(d); else Dictionary_autoDisable(d,1);
+	reent_dict=d;
+	Dict_take(d,"victim",new_counted(1));       // older: after "trigger" in the list
+	Reent r=newO(Reent); r->victim="victim";
+	Dict_take(d,"trigger",r);                    // the dictionary holds the only reference
+	CHECK_EQ(Dictionary_removeObject(d,r),1);    // destroys r, whose dtor removes "victim"
+	CHECK(Dict_sub(d,"victim")==0);
+	CHECK_EQ(Dictionary_count(d),0);
+	reent_dict=0;
+	}
+static void test_dict_remove_object_dtor_removes_next_key(void) {
+	dict_remove_object_dtor_removes_next(0);
+	dict_remove_object_dtor_removes_next(1);
+	}
+
+static void test_dict_remove_object_releases_each_entry(void) {
+	for(int hashed=0;hashed<2;++hashed) {
+		cleanO Dict d=newO(Dict);
+		if (hashed) Dictionary_hash_default(d);
+		Counted c=new_counted(9);
+		Dict_set(d,"a",c); Dict_set(d,"b",Os("keep")); Dict_set(d,"c",c);
+		CHECK_EQ(countO(c),3);
+		CHECK_EQ(Dictionary_removeObject(d,c),2);
+		CHECK_EQ(countO(c),1);
+		CHECK_EQ(Dictionary_count(d),1);
+		CHECK(Dict_sub(d,"b")!=0);
+		freeO(c);
+		}
+	}
+
+static Char to_container_deep(int n) {
+	volatile char pad[1024]; pad[0]=(char)n;
+	if (n>0) { Char r=to_container_deep(n-1); (void)pad[0]; return r; }
+	cleanO Array a=newO(Array); Array_add(a,Os("hi"));
+	return ToContainer(a);
+	}
+static void test_tocontainer_from_deeper_stack(void) {
+	{ cleanO Array a=newO(Array); Array_add(a,Os("hi")); cleanO Char s=ToContainer(a); CHECK_STR(s,"(hi)"); }
+	cleanO Char s=to_container_deep(40);         // about 40 KB below the first call
+	CHECK_STR(s,"(hi)");
+	cleanO Array self_ref=newO(Array);           // a cycle still stops
+	Array_add(self_ref,self_ref);
+	cleanO Char t=ToContainer(self_ref);
+	CHECK_STR(t,"(<cycle>)");
+	Array_removeAll(self_ref);
+	}
+
+// A container that holds itself several times printed (references)^16 copies and aborted once the
+// text passed 16 MB (deep review L5). Now each repeat of an enclosing container prints "<cycle>".
+static void test_tocontainer_cycles(void) {
+	cleanO Array a=newO(Array);
+	for(int j=0;j<3;++j) Array_add(a,a);
+	{ cleanO Char s=ToContainer(a); CHECK_STR(s,"(<cycle>, <cycle>, <cycle>)"); }
+	cleanO Array b=newO(Array); cleanO Dictionary d=newO(Dictionary);   // a longer cycle: a dictionary and an array
+	Array_add(b,d); Dict_set(d,"back",b);
+	{ cleanO Char s=ToContainer(b); CHECK_STR(s,"({back : <cycle>})"); }
+	cleanO Array shared=newO(Array); Array_add(shared,Os("s"));         // the same child twice is not a cycle
+	cleanO Array two=newO(Array); Array_add(two,shared); Array_add(two,shared);
+	{ cleanO Char s=ToContainer(two); CHECK_STR(s,"((s), (s))"); }
+	Array_removeAll(a); Array_removeAll(b); Dictionary_removeKey(d,"back");
+	}
+
+static void test_array_small_remove_keeps_storage(void) {
+	cleanO Array a=newO(Array);
+	for(int j=0;j<5;++j) Array_add(a,Os("x"));
+	int moved=0;
+	for(int r=0;r<100;++r) {
+		void *before=Array_rawAddress(a);
+		Array_removeLast(a); Array_add(a,Os("x"));
+		if (Array_rawAddress(a)!=before) ++moved;
+		}
+	CHECK_EQ(moved,0);
+	cleanO Array q=newO(Array);                  // a small FIFO
+	for(int j=0;j<3;++j) Array_add(q,Os("x"));
+	int moves=0;
+	for(int r=0;r<1000;++r) {
+		Pointer before=Array_rawAddress(q);
+		Array_removeAt(q,0); Array_add(q,Os("y"));
+		if ((Pointer)Array_rawAddress(q)!=before+1) ++moves;   // the front advances one slot per pop
+		}
+	CHECK(moves<=1000/10);                        // storage is recentred now and then, not every time
+	}
+
+
+static void test_array_take_block_count_overflow_rejected(void) {
+	cleanO CArray c=newO(CArray);
+	Array_insertAt(c,0,Os("x"));
+	Obj blk[1]={Os("y")};
+	CHECK(!Array_takeBlock(c,1,INT_MAX,blk));    // count+_count would overflow int
+	CHECK(!Array_insertBlock((Array)c,0,INT_MAX,blk));
+	CHECK_EQ(Array_count(c),1);
+	}
+
 int main(int argc,char **argv) {
 	(void)argc; (void)argv;
 	const char *known=getenv("CODA_KNOWN");
@@ -1100,7 +1276,7 @@ int main(int argc,char **argv) {
 	RUN(test_array_remove_object_removes_all_matches); RUN(test_array_remove_all); RUN(test_array_null_elements);
 	RUN(test_array_growth_and_shrink); RUN(test_array_insert_front_and_middle_stress);
 	RUN(test_array_block_ops); RUN(test_array_remove_block_destroys_in_reverse); RUN(test_array_newblock);
-	RUN(test_array_name_and_set); RUN(test_array_join); RUN(test_array_info_and_tostring); RUN(test_array_nested);
+	RUN(test_array_name_and_set); RUN(test_array_join); RUN(test_array_join_size_overflow); RUN(test_array_info_and_tostring); RUN(test_array_nested);
 	RUN(test_array_bad_index_returns_false); RUN(test_array_block_bad_range_returns_false); RUN(test_array_return_values);
 	RUN(test_array_void_add_remove_all); RUN(test_array_remove_block_zero_count);
 	RUN(test_array_large_remove_all_below_object_limit);
@@ -1113,12 +1289,16 @@ int main(int argc,char **argv) {
 	RUN(test_dict_hash_remove_object); RUN(test_dict_custom_hasher_total_collision);
 	RUN(test_dict_switch_hasher_midway); RUN(test_dict_hash_replace_destroys_old);
 	RUN(test_dict_scan_order_survives_hash_mode); RUN(test_dict_destructor_reentrancy);
-	RUN(test_dict_destructor_reentrancy_linked_list_mode);
+	RUN(test_dict_destructor_reentrancy_linked_list_mode); RUN(test_dict_dtor_reentrancy); RUN(test_array_dtor_reentrancy);
 	// misc types and classes
 	RUN(test_keyword); RUN(test_pointer); RUN(test_virtual_dispatch_and_super); RUN(test_isa_and_class_queries);
 	RUN(test_responds); RUN(test_class_registry); RUN(test_class_instance_count); RUN(test_class_unregister); RUN(test_registry_locker); RUN(test_root_info); RUN(test_allocC);
 	RUN(test_alocO_size_limits); RUN(test_remove_all_at_1048576); RUN(test_object_size_limit); RUN(test_subclass_storage_limit);
 	RUN(test_msg_hook); RUN(test_die_aborts_and_quit_exits); RUN(test_assert_is_always_on);
+	// 4.2 review fixes
+	RUN(test_array_remove_block_overflow_rejected); RUN(test_array_take_block_count_overflow_rejected);
+	RUN(test_dict_remove_object_dtor_removes_next_key); RUN(test_dict_remove_object_releases_each_entry);
+	RUN(test_tocontainer_from_deeper_stack); RUN(test_tocontainer_cycles); RUN(test_array_small_remove_keeps_storage);
 
 	if (run_known) {
 		printf("-- known issues --\n");
