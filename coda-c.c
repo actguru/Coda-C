@@ -36,7 +36,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 
 	#define QWebsite "www.coda-c.com"
 	#define QCopyYears	"2026"
-	#define QVersion	"4.2"
+	#define QVersion	"4.3"
 
 	#define CODA_C_RAW  1
 	#include "./coda-c.h"
@@ -127,16 +127,15 @@ static CArray CArray_NewCap(int capacity) {
 
 	static void CArray_Upgrade(CArray dest,int dix,int count,Pointer block,char *msg) ;
 static void CArray_Smaller(CArray dest) {
-	if (dest->nel<=32) return;
+	if (dest->nel<=count2nel(0)) return;
 	int tenth=dest->nel/10;
 	if (dest->count>tenth) return;
 	CArray_Upgrade(dest,0,0,NULL,"Downsize");
 	}
 
 bool Array_removeBlock(Array self,int dix,int count) {
-	if (!(dix>=0 && dix+count<=_ count)) return(0);
+	if (count<0 || dix<0 || dix>_ count || count>_ count-dix) return(0);
 	if (count==0) return(1);
-	if (count<0) return(0);
 
 	Pointer vec=eleAddr(self,dix);
 	Obj single=0; Pointer delayed=0;
@@ -159,7 +158,10 @@ bool Array_removeBlock(Array self,int dix,int count) {
 	}
 
 static void CArray_Upgrade(CArray dest,int dix,int count,Pointer block,$UNUSED char *msg) {
-	int capa=(int)llround((dest->count+count)*Array_FACTOR);
+	double want=((double)dest->count+count)*Array_FACTOR;
+	if (want>=(double)INT_MAX/sizeof(pointer)) Die_("array too large: %d + %d elements",dest->count,count);
+	int capa=(int)llround(want);
+
 	cleanO CArray grade=CArray_NewCap(capa); Assert_(grade->nel>dest->count+count);
 		grade->count=dest->count+count;
 		grade->zerox=(grade->nel - grade->count)/3; Assert_(grade->zerox>=1);
@@ -174,6 +176,7 @@ static void CArray_Upgrade(CArray dest,int dix,int count,Pointer block,$UNUSED c
 bool Array_takeBlock(Array self,int index,int count,pointer block) {
 	if (count<1) return(0);
 	if (!(index>=0 && index<=_ count)) return(0);
+	if (count>INT_MAX-_ count) return(0);
 	Char msg=0; int tailcount=_ count - index;
 	if (index==0) { msg="Expand Front";
 		if (count<= _ zerox) {
@@ -216,9 +219,14 @@ method$(Char,ToString) { return Char_F("%s[%d]",kindO(self),_ count); }
 #define class Array
 
 void $(dtor) {
-	Pointer vec=eleAddr(self,0);
-	for(int j= _ count-1;j>=0;--j) etor_container(vec[j],self);
-	freeC(_ alla);
+
+	Pointer alla=_ alla,vec=eleAddr(self,0); int n=_ count;
+	CArray_initCap(self,0);
+	for(int j=n-1;j>=0;--j) etor_container(vec[j],self);
+	freeC(alla);
+	Array_removeAll(self);
+	freeC(_ alla); _ alla=0;
+
 	freeO(_ name); _ name=0;
 	}
 
@@ -242,7 +250,7 @@ Obj $(subInt,int ix) {
 	return(*eleAddr(self,ix));
 	}
 
-pointer $(rawAddress) {
+$FROZEN_ARRAY pointer $(rawAddress) {
 	return( (pointer)eleAddr(self,0) );
 	}
 
@@ -364,27 +372,31 @@ bool $(isaSet) { return(_ name == Os_Set); }
 
 Char Array_Join(Array array,char *delimiter) {
 	if (!array) return(0);
-	if (!delimiter) delimiter="";
-	int4 j,total=0,nel=Array_count(array),dsize=cs_length(delimiter),nout=0;
-	for(j=0;j<nel;++j) {
-		Obj obj=Array_sub(array,j);
-  		if (isa_(obj,Char)) { ++nout; total+=cs_length(obj); }
-		}
-	if (nout<1)	return Char_Value("");
-	Char blob=newOC(Char,total+1+dsize*nout);
-	char *at=blob; nout=0; int check=0;
-	for(j=0;j<nel;++j) {
-		Obj obj=Array_sub(array,j);
-  		if (isa_(obj,Char)) {
-			if (nout) { cs_strcopy(at,delimiter); at+=dsize; check+=dsize; }
-			int size=cs_length(obj); cs_strcopy(at,obj); at+=size; check+=size;
-			++nout;
-			}
-		}
-	++check;
-	Assert_(check == total+1+dsize*(nout-1) );
-	return(blob);
-	}
+ 	if (!delimiter) delimiter="";
+	int4 j,nel=Array_count(array),nout=0;
+	huge total=0,dsize=(huge)strlen(delimiter);
+ 	for(j=0;j<nel;++j) {
+ 		Obj obj=Array_sub(array,j);
+  		if (isa_(obj,Char)) { ++nout; total+=(huge)strlen(obj); }
+ 		}
+ 	if (nout<1)	return Os("");
+	huge need=total+dsize*(nout-1)+1;
+	if (need>Memory_alocO_max()) return(0);
+	Char blob=newOC(Char,(int)need);
+	char *at=blob; nout=0; huge check=0;
+ 	for(j=0;j<nel;++j) {
+ 		Obj obj=Array_sub(array,j);
+   		if (isa_(obj,Char)) {
+			if (nout) { memcpy(at,delimiter,dsize); at+=dsize; check+=dsize; }
+			size_t size=strlen(obj); memcpy(at,obj,size); at+=size; check+=size;
+ 			++nout;
+ 			}
+ 		}
+	*at=0; ++check;
+	Assert_(check == need);
+ 	return(blob);
+ 	}
+
 typedef Char OSig(ToString)(Obj obj);               sig_(ToString);
 typedef Obj  OSig(FromString)(Obj proto,char *str); sig_(FromString);
 
@@ -479,9 +491,9 @@ void CMux_dtor(pointer cmux) {
 
 void *CMux_Data4Key(pointer cmux,char *key) {
 	CMux mux=cmux; if (!mux->array) return(0);
-	int j,h=(int)(intptr_t)key;
-	for(j=0;j<mux->nel;++j) {
-		int ix= (h+j)&mux->mask;
+	uint32_t h=(uint32_t)(uintptr_t)key;
+	for(int j=0;j<mux->nel;++j) {
+		int ix=(int)((h+(uint32_t)j)&(uint32_t)mux->mask);
 		keydata *ele=(&mux->array[ix]);
 		char *cp=ele->key; if (!cp) break;
 		if (cp==key) return ele->data;
@@ -518,10 +530,9 @@ static void CMux_Check(CMux mux) {
 
 void *CMux_KeyData(pointer cmux,char *key,pointer data) {
 	CMux mux=cmux; if (!mux->array) CMux_itor(mux);
-
-	int j,h=(int)(intptr_t)key;
-	for(j=0;j<mux->nel;++j) {
-		int ix= (h+j)&mux->mask;
+	uint32_t h=(uint32_t)(uintptr_t)key;
+	for(int j=0;j<mux->nel;++j) {
+		int ix=(int)((h+(uint32_t)j)&(uint32_t)mux->mask);
 		keydata *ele=(&mux->array[ix]);
 		if (!ele->key || ele->key==key) {
 			if (!data && !ele->data) return(0);
@@ -578,6 +589,7 @@ $boot() {
 	Os(QVersion ", " QWebsite ", Copyright (c) " QCopyYears "  Stephen M. Jones, Affero GPL 3."
 	"\000"));
 	static_assert(sizeof(huge)==8,"wrong size huge?");
+	static_assert(sizeof(int)==4,"int must be 32-bit");
 	}
 
 	typedef struct CodaStructMeta_ {
@@ -593,7 +605,7 @@ $boot() {
 	#define obj2meta0(obj)  ( (CodaStructMeta *)( ((void *)obj) - obj2meta(obj)->metasize ) )
 
 	enum { CodaMaxMeta=99 };
-	enum { CodaMaxSize=0xFFFFFF, CodaMaxMetaSize=0xFFFF };
+	enum { CodaMaxSize=0xFFFFFF, CodaMaxMetaSize=0xFFFF, CodaMaxCount=0xFFFF };
 
 bool OisaClass(Obj obj,Obj classobj) {
 	CodaCLASS *hunt=classO(classobj);
@@ -623,18 +635,20 @@ void ekeep_container(Obj obj,Obj self) {
 	  else dtor2_from1(clas->ekeep)(obj,self);
 	}
 
-typedef void OSig(setKey)(Obj dict,char *key,Obj obj) ; sig_(setKey);
-typedef Obj  OSig(subKey)(Obj dict,char *key) ;         sig_(subKey);
-typedef bool OSig(removeKey)(Obj dict,char *key) ;      sig_(removeKey);
-typedef Pointer OSig(AllKeys)(Obj dict) ;               sig_(AllKeys);
-typedef Char OSig(xmlTag)(Obj obj);                     sig_(xmlTag);
+typedef void OSig$(setKey,char *key,Obj obj) ;
+typedef Obj  OSig$(subKey,char *key) ;
+typedef bool OSig$(removeKey,char *key) ;
+typedef $FROZEN_DICT Pointer OSig$(AllKeys) ;
+typedef Char OSig$(xmlTag) ;
 
 #define class Dictionary
 
 void $(dtor) {
-	if (_ mux.hasher) CMux_dtor(& _ mux);
-	csKeyword *ptr,*nxt=0;
-	for(ptr=_ list;ptr;ptr=nxt) {
+
+	csKeyword *ptr=_ list,*nxt=0; _ list=0; _ mux.count=0;
+	if (_ mux.hasher) { CMux_dtor(& _ mux); _ mux.hasher=0; }
+	for(;ptr;ptr=nxt) {
+
 		nxt=ptr->nxt;
 		etor_container(ptr->data,self);
 		freeC(ptr);
@@ -688,8 +702,7 @@ bool $(removeKey,char *key) {
 	return(0);
 	}
 
-int $(removeObject,Obj obj) {
-	int removed=0;
+static bool $(remove1Object,Obj obj) {
 	for(csKeyword *pre=0,*nxt=0,*ptr=_ list;ptr;pre=ptr,ptr=nxt) {
 		nxt=ptr->nxt;
 		if (ptr->data==obj) {
@@ -703,10 +716,15 @@ int $(removeObject,Obj obj) {
 				etor_container(ptr->data,self);
 				freeC(ptr);
 				}
-			++removed;
-			ptr=pre;
+			return(1);
 			}
 		}
+	return(0);
+	}
+
+int $(removeObject,Obj obj) {
+	int removed=0;
+	while( _$(remove1Object,obj) ) ++removed;
 	return(removed);
 	}
 
@@ -716,7 +734,7 @@ Obj $(subKey,char *key) {
 	return(0);
 	}
 
-Pointer $(AllKeys) {
+$FROZEN_DICT Pointer $(AllKeys) {
 	int nel=Dictionary_count(self); if (nel<=0) return(0);
 	Pointer vec=newOC(Pointer,nel);
 	csKeyword *ptr=_ list;
@@ -744,7 +762,8 @@ method$(Char,ToStringSub,int index) {
 	cleanO Array temp=newO(Array);
 	Array_takeObject(temp,Char_Value(key->word));
 	Array_takeObject(temp,ToContainer(key->item));
-	return Array_Join(temp," : ");
+	Char blob=Array_Join(temp," : ");
+	return(blob ? blob : Os("?Dict-ToStringSub-Overflow?") );
 	}
 
 void $(set_name,char* name) {
@@ -1107,11 +1126,11 @@ void Memory_free(Obj obj) {
 	CodaStructMeta *meta=obj2meta0(obj);
 
 #if _WIN32
-	if (!meta->count) return;
+	if (!meta->count || meta->count==CodaMaxCount) return;
 	int count= --meta->count;
 #else
 	unsigned short seen=atomic_load_explicit(&meta->count,memory_order_relaxed);
-	do { if (!seen) return; }
+	do { if (!seen || seen==CodaMaxCount) return; }
 	while (!atomic_compare_exchange_weak_explicit(&meta->count,&seen,(unsigned short)(seen-1),
 		memory_order_acq_rel,memory_order_relaxed));
 	int count=seen-1;
@@ -1141,10 +1160,10 @@ Obj Memory_keep(Obj obj) {
 	if (isOs(obj)) return(obj);
 	CodaStructMeta *meta=obj2meta0(obj);
 #if _WIN32
-	if (meta->count) ++meta->count;
+	if (meta->count && meta->count!=CodaMaxCount) ++meta->count;
 #else
 	unsigned short seen=atomic_load_explicit(&meta->count,memory_order_relaxed);
-	do { if (!seen) return(obj); }
+	do { if (!seen || seen==CodaMaxCount) return(obj); }
 	while (!atomic_compare_exchange_weak_explicit(&meta->count,&seen,(unsigned short)(seen+1),
 		memory_order_relaxed,memory_order_relaxed));
 #endif
@@ -1479,19 +1498,10 @@ void *ORespond3(Obj obj,char *sel,Obj *spindle,int noDie,CodaCLASS *superOf) {
 	return(noDie==2 ? obj : data);
 	}
 
-	static __thread pointer stack_top=0;
-	huge Coda_stack_max=30000;
+	static __thread int ToContainer_depth=0;
+	enum { tocon_depth_max=16 };
 
-	bool Coda_stack_full(bool reset) {
-		if (reset) { stack_top=0; return(0); }
-		pointer stack=alocS(1);
-		if (!stack_top) { stack_top=stack; return(0); }
-		huge usage= (stack_top - stack);
-		return(usage>Coda_stack_max);
-		}
-
-Char ToContainer(Obj container) {
-	if (Coda_stack_full(0)) return Os("?full?");
+static Char ToContainer_inner(Obj container) {
 	void* hasele=OResponds(container,ToStringSub);
 	void* hastos=OResponds(container,ToString);
 	void* hasdel=OResponds(container,ToDelimiter);
@@ -1505,12 +1515,28 @@ Char ToContainer(Obj container) {
 			Array_take(temp,str);
 			}
 		Array_take(temp, obj_(ToDelimiter,container,2) );
-		return Array_Join(temp,0);
+		Char blob=Array_Join(temp,0);
+		return(blob ? blob : Os("?ToContainer-Overflow?") );
 		}
 	if (hasele) return obj_(ToStringSub,container,0);
 	if (hastos) return obj_(ToString,container);
 	return Os("?");
 	}
+
+static __thread Obj ToContainer_open[tocon_depth_max];
+
+Char ToContainer(Obj container) {
+	if (ToContainer_depth>=tocon_depth_max) return Os("?full?");
+	Obj whole=normalO(container);
+	if (whole) for(int j=0;j<ToContainer_depth;++j)
+		if (ToContainer_open[j]==whole) return Os("<cycle>");
+	ToContainer_open[ToContainer_depth++]=whole;
+
+	Char text=ToContainer_inner(container);
+	--ToContainer_depth;
+	return(text);
+	}
+
 CDictionary Version_dictionary_dict=0;
 
 CDictionary Version_dictionary_unlocked(void) {

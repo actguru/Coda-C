@@ -1,5 +1,5 @@
 #pragma once
-/* www.coda-c.com  coda-c.h / Version 4.2
+/* www.coda-c.com  coda-c.h / Version 4.3
 
 Copyright (C) 2026 Stephen M. Jones
 
@@ -45,6 +45,8 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 	#define $UNUSED       __attribute__((unused))
 	#define $DEPRECATED   __attribute__((deprecated))
 	#define $RETNONZERO   __attribute__((returns_nonnull))
+	#define $FROZEN_DICT
+	#define $FROZEN_ARRAY
 
 	#if    _WIN32
 		#define coda_printf gnu_printf
@@ -257,11 +259,11 @@ CodaClassDef(Void,void,0);
 	typedef Obj  OSig(NewBlock)(Obj,int count,pointer data);
 	typedef Char OSig(ToString)(Obj obj);
 	typedef Obj  OSig(FromString)(Obj proto,char *str);
-	typedef void OSig(setKey)(Obj dict,char *key,Obj obj) ;
-	typedef Obj  OSig(subKey)(Obj dict,char *key) ;
-	typedef bool OSig(removeKey)(Obj dict,char *key) ;
-	typedef Pointer OSig(AllKeys)(Obj dict) ;
-	typedef Char OSig(xmlTag)(Obj obj);
+	typedef void OSig(setKey)(Obj,char *key,Obj obj);
+	typedef Obj  OSig(subKey)(Obj,char *key);
+	typedef bool OSig(removeKey)(Obj,char *key);
+	typedef $FROZEN_DICT Pointer OSig(AllKeys)(Obj);
+	typedef Char OSig(xmlTag)(Obj);
 	typedef int   OSig(get_count)(Obj obj) ;
 	typedef Char  OSig(Info)(Obj obj) ;
 	typedef void  OSig(set_name)(Obj obj,char* name) ;
@@ -325,7 +327,7 @@ bool Array_takeBlock(Array self,int index,int count,pointer block);
 int Array_get_count(Array self);
 #define Array_count Array_get_count
 Obj Array_subInt(Array self,int ix);
-pointer Array_rawAddress(Array self);
+$FROZEN_ARRAY pointer Array_rawAddress(Array self);
 Array Array_NewBlock(Array proto,int count,pointer block);
 bool Array_insertBlock(Array self,int index,int count,pointer block);
 bool Array_insertAt(Array self,int index,Obj obj);
@@ -361,7 +363,7 @@ void Dictionary_setKey(Dictionary self,char *key,Obj obj);
 bool Dictionary_removeKey(Dictionary self,char *key);
 int Dictionary_removeObject(Dictionary self,Obj obj);
 Obj Dictionary_subKey(Dictionary self,char *key);
-Pointer Dictionary_AllKeys(Dictionary self);
+$FROZEN_DICT Pointer Dictionary_AllKeys(Dictionary self);
 void Dictionary_set_name(Dictionary self,char* name);
 Char Dictionary_get_name(Dictionary self);
 #define Dictionary_name Dictionary_get_name

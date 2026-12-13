@@ -2,10 +2,10 @@
 
 .PHONY: default all clean install uninstall test check man man-check
 
-VERSION = 4.2
+VERSION = 4.3
 MAJOR   = 4
-COMPAT  = 4.2
-MACMIN  = 10.8
+COMPAT  = 4.3
+MACMIN  = 11.0
 
 UNAME := $(shell uname)
 ARCMD = ar q
@@ -74,7 +74,7 @@ $(OFILES): $(HEADER)
 $(ARCHIVE): $(OFILES)
 ifeq ($(UNAME), Darwin)
 	$(CC) -dynamiclib -compatibility_version $(COMPAT) -current_version $(VERSION) \
-	-install_name $(DESTDIR)$(PREFIX)/$(LIB)/$(ARCHIVE) -headerpad_max_install_names \
+	-install_name $(PREFIX)/$(LIB)/$(ARCHIVE) -headerpad_max_install_names \
 	-o $(ARCHIVE) $(OSCF) $(LDFLAGS) $(OFILES) -lm
 	ln -s -f $(ARCHIVE) $(THELIB).dylib
 else
