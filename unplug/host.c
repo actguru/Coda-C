@@ -39,7 +39,8 @@ int main(void) {
 		if (why) return 1;
 		printf("  after unload: Plugin registered=%d, signature describe=%d\n",registered(),Signature_fromString("describe")!=0);
 		dlclose(h);
-		printf("  dlclose done, registries still fine: %d classes\n",({ cleanO Pointer k=Dictionary_AllKeys(Class_dictionary_unlocked()); Pointer_count(k); }));
+		printf("  dlclose done, registries still fine: %d classes\n",
+			Dictionary_count(Class_dictionary_unlocked()));
 		}
 	printf("done\n");
 	return 0;

@@ -5,7 +5,7 @@ extern ConstChar sig_val;
 typedef Char OSig$(describe);              // a NEW signature, defined by the plugin
 CodaClassDef(Base,struct Base_,Root);      // Base is incomplete here: the plugin never touches its fields
 
-struct Plugin_ { huge n; };
+struct Plugin_ { huge n, unused; };
 #define class Plugin
 CodaClassZerosC();
 CodaClass(Plugin,struct Plugin_,Base);
