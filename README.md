@@ -29,8 +29,8 @@ int main() {
 ## 📖 Documentation
 
 * [docs/](docs/README.md): usage guide, API reference, object model, limits, testing, examples
-* Man pages: `man 3coda-c Array_Join` after installing, and `man coda-h`
-* PDF guide: `Coda-C.pdf`
+* Man pages: `man coda-h` after installing, and `man 3coda-c Array_Join` after `make install-man`
+* PDF guide: `Coda-C.pdf`, an older guide written for version 3.0. Where it differs, follow the documents in `docs/`.
 
 ## 🟤 Requirements
 
@@ -38,7 +38,9 @@ int main() {
 
 ## 🟢 Building
 
-`make` builds the library and `coda-h`. `make install` installs them, the header and the man pages under `PREFIX`: /usr/local on macOS, /usr on Linux. Override it with, for example, `make install PREFIX=/usr/local`.
+`make` builds the library and `coda-h`. `make install` installs them, the header and the `coda-h` man page under `PREFIX`: /usr/local on macOS, /usr on Linux. Override it with, for example, `make install PREFIX=/usr/local`.
+
+The man pages for the library functions are not installed by default. `make install-man` adds them, with the same `PREFIX`. `make uninstall` removes both.
 
 On Linux:
 
@@ -47,7 +49,8 @@ On Linux:
 * If you install under `/usr/local`, make sure `/usr/local/lib` is in the linker's search path (`/etc/ld.so.conf.d/`).
 
 `make test` runs the test suite under the address and undefined-behavior sanitizers.
-Windows is not officially supported.
+
+Windows support is experimental. Add `coda-c.c` and `coda-c.h` to your project and build with MinGW-w64 gcc or clang. See [USAGE.md](docs/USAGE.md#1-build-and-install).
 
 ## 🟣 Examples
 

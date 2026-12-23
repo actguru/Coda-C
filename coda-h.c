@@ -20,7 +20,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 */
 	#define QWebsite "www.coda-c.com"
 	#define QCopyYears	"2026"
-	#define QVersion	"4.3"
+	#define QVersion	"4.4"
 
 	#define _GNU_SOURCE 1
 
@@ -39,13 +39,16 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 	#define Error_F(...) OErrorSet(Char_F(__VA_ARGS__))
 	#define OAbort(...) return(Error_F(__VA_ARGS__))
 	#include <errno.h>
-	#define MXTOK	20
-	typedef	struct	{ char name[128]; char pre[128]; char post[128]; } TOKEN;
+	#define MXTOK     20
+	#define MXTOKLEN 512
+	typedef	struct	{ char name[MXTOKLEN]; char pre[128]; char post[128]; } TOKEN;
  #define printDefs(...) do { FILE *os_=defsos(); if (!os_) return(0); fprintf(os_,__VA_ARGS__); } while(0)
  #define printPriv(...) do { FILE *os_=privos(); if (!os_) return(0); fprintf(os_,__VA_ARGS__); } while(0)
  #define printSsrc(...) do { FILE *os_=ssrcos(); if (!os_) return(0); fprintf(os_,__VA_ARGS__); } while(0)
 	#define Flimsy __attribute__  ((weak))
 	#define returnOK	return(okString)
+void writeFailed(char *file);
+void check1(FILE *os,char *temp);
 int chpospar(char c,char *a);
 extern int nclass;
 extern char defs_temp[];
@@ -165,6 +168,8 @@ void zdtclt16(char *a);
 	#include <sys/stat.h>
 
 	#define codaMsg Msg_
+
+	#include <unistd.h>
 
 int chpospar(char c,char *a) {
 	char *cp; int deep=0;
@@ -390,6 +395,9 @@ int isGroupCc(int cc,int first) {
 
 int closeAll() {
 	int changes=0;
+	check1(defs_os,defs_temp);
+	check1(ssrc_os,ssrc_temp);
+	check1(priv_os,priv_temp);
 	changes+=close1(defs_os,defs_temp,defs_file);
 	changes+=close1(ssrc_os,ssrc_temp,ssrc_file);
 	changes+=close1(priv_os,priv_temp,priv_file);
@@ -401,7 +409,7 @@ int closeAll() {
 int close1(FILE *os,char *temp,char *file) {
 	int changes=0;
 	if (os) {
-		fclose(os);
+		if (fclose(os)) writeFailed(temp);
 		changes+=installText(temp,file);
 		}
 	  else	{
@@ -629,12 +637,12 @@ int file_getCs(FILE *f,char *s,int mx) {
 	return( (c==EOF && i==0) ? EOF : i );
 	}
 
-	#if WIN32
+	#if _WIN32
 		#include <windows.h>
 	#endif
 
 int file_rename(char* temp,char *file) {
-  #if !WIN32
+  #if !_WIN32
 	return rename(temp,file);
   #else
 	return (!MoveFileEx(temp,file,MOVEFILE_REPLACE_EXISTING));
@@ -725,7 +733,7 @@ huge file_time(char *path) {
 	return(a.st_mtime);
 	}
 
-	#if WIN32
+	#if _WIN32
 		#define lstat stat
 		#define S_IFLNK  0xC300
 		#define S_IFSOCK 0xC400
@@ -772,7 +780,7 @@ Char OError() {
 
 	typedef struct { void *context; int (*fun)(const void *aa, const void *bb, void *context); } ZsortData;
 
-#if LINUX
+#if __linux__
 	static int zsortSwap(const void *aa, const void *bb,void *context) {
 		ZsortData *data=(ZsortData*)context;
 		return data->fun(*((void **)aa),*((void **)bb),data->context);
@@ -786,11 +794,11 @@ Char OError() {
 
 void pointer_sort(pointer base,int nel,void *IfunVVC,void *context) {
 	ZsortData tmp; tmp.context=context; tmp.fun=IfunVVC;
-	#if LINUX
+	#if __linux__
 		qsort_r(base, nel, sizeof(void *), zsortSwap, &tmp);
-	#elif WIN32
+	#elif _WIN32
 		qsort_s(base, nel, sizeof(void *), zsortSwap, &tmp);
-	#elif APPLE
+	#elif __APPLE__
 		qsort_r(base, nel, sizeof(void *), &tmp, zsortSwap);
 	#else
 		#error "pointer_sort: unknown operating system";
@@ -884,19 +892,23 @@ void makeCodaH() {
 	fprintf(os,"	#include \"coda_generated.H\"\n");
 	fprintf(os,"\n");
 
-	fclose(os);
+	int bad=ferror(os);
+	if (fclose(os) || bad) { unlink(file); writeFailed(file); }
 	Msg_("Creating: %s",file);
 	}
 
 Obj mktok(char *a) {
-	char b[128];
-
+	char b[MXTOKLEN];
 	cs_trim(a);
 	ntok=0;
-	while(pastpara(b,a,','))	{
+	while(*a)	{
+		int len=chpospar(',',a); if (len<0) len=cs_length(a);
+		if (len>=MXTOKLEN)
+			OAbort("function parameter too long, %d characters, limit %d (%.60s...)",len,MXTOKLEN-1,a);
+		pastpara(b,a,',');
+
 		cs_trim(b); cs_trim(a);
 		if (ntok>=MXTOK)		OAbort("too many tokens! %d",ntok);
-		if (cs_length(b)>120)	OAbort("token too long (%s)",b);
 		cs_copy(tok[ntok].name,b);
 		*tok[ntok].pre=0;
 		*tok[ntok].post=0;
@@ -1045,9 +1057,16 @@ Array outtok_Array(char *file,int lno,char* fun,Char *akaptr) {
 				int funlen=cs_length(fun);
 				char c1=(funlen>=1 ? fun[funlen-1] : 0);
 				char c2=(funlen>=2 ? fun[funlen-2] : 0);
+
+				int sig=2, longer=cs_length("function$");
+				if (funlen>longer && cs_exact("function$",fun+funlen-longer) &&
+						cc_isWhite(fun[funlen-longer-1])) {
+					sig=longer+1; c2=' ';
+					}
+
 				if (theClass && j==0 && c1=='$' && cc_inString(c2," \t") ) {
 					if (akaptr) {
-						funlen-=2;
+						funlen-=sig;
 						char *tempfun=fun;
 						if (funlen==cs_length("class") && cs_prefix("class",fun)) {
 							tempfun=theClass; funlen=cs_length(tempfun);
@@ -1109,7 +1128,7 @@ Obj passthru(char *path,int top) {
 	int ifat=cs_pos("#if",a);
 	if (ifat==EOF || ifat>comm) ifat=cs_pos("#elif",a);
 	if (ifat==EOF || ifat>comm) return(old);
-	static char *keys[]={ "!APPLE","!LINUX","!WIN32", "APPLE","LINUX","WIN32", 0};
+	static char *keys[]={ "!__APPLE__","!__linux__","!_WIN32", "__APPLE__","__linux__","_WIN32", 0};
 	char *found=0; int fat=(-99);
 	for(int j=0;keys[j];++j) {
 		char *key=keys[j];
@@ -1204,7 +1223,7 @@ int stripcomm(char *a,int incomm,char *file,int lno) {
 		pos=cs_posSyntax("/*",cp); if (pos==EOF) break;
 		int ssc=cs_posSyntax("//",cp);
 		if (ssc!=EOF && ssc<pos) {
-			if (file) codaMsg("Note: Commented(//) comment(/*) file: %s:%d.",file,lno);
+			if (file) codaMsg("Note: Commented(/+/) comment(/+*) file: %s:%d.",file,lno);
 			return(0);
 			}
 		cp+=pos;
@@ -1276,7 +1295,7 @@ static bool isToken1(char *bb) {
 	return(1);
 	}
 
-/* fix #1 -- should not prototype
+/* fix #1 -- should not prototype - bogus1() sample OK
 int bogus1() { return(0); }
 */
 
@@ -1493,9 +1512,9 @@ int file_nameOk(char *name) {
 
 void codacVersions(bool copyrights) {
 	CDictionary dict=Version_dictionary_unlocked();
-	cleanO Pointer list=Dictionary_AllKeys(dict);
-	int nel=Pointer_count(list);
-	for(int j=nel-1;j>=0;--j) {
+	int nel=Dictionary_count(dict);
+	cleanC Pointer list=Dictionary_AllKeysC(dict);
+	for(int j=0;j<nel;++j) {
 		char *key=list[j];
 		char *txt=Dict_sub(dict,key);
 		Msg_("Library %s: %s",key,txt);
@@ -1533,5 +1552,14 @@ Void Void_FromFile(char *path) {
 	fclose(is);
 	if (got!=size) OAbort("did not read entire file?");
 	return(keepO(data));
+	}
+
+void writeFailed(char *file) {
+	unlink(defs_temp); unlink(ssrc_temp); unlink(priv_temp);
+	Quit_("coda-h: can't write: %s (disk full?)",file);
+	}
+
+void check1(FILE *os,char *temp) {
+	if (os && (fflush(os) || ferror(os))) writeFailed(temp);
 	}
 

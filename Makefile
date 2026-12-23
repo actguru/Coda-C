@@ -1,11 +1,11 @@
-# Apple, Linux, Windows (has install issues) # 12/07/2026
+# Apple, Linux, Windows (has install issues)
 
-.PHONY: default all clean install uninstall test check man man-check
+.PHONY: default all clean install install-man uninstall test check man man-check
 
-VERSION = 4.3
+VERSION = 4.4
 MAJOR   = 4
-COMPAT  = 4.3
-MACMIN  = 11.0
+COMPAT  = 4.4
+MACMIN  = 10.8
 
 UNAME := $(shell uname)
 ARCMD = ar q
@@ -103,7 +103,7 @@ test check:
 	$(MAKE) -C test check
  
 # Man pages: see man/Makefile.  'make man' regenerates man/coda-c-man3.txtar (maintainers),
-# 'make man-check' fails if it is stale.  'make install' unpacks it.
+# 'make man-check' fails if it is stale.  'make install-man' unpacks it.
 man:
 	$(MAKE) -C man man EXAMPLES=
 
@@ -115,27 +115,33 @@ clean:
 	rm -f $(THELIB).so $(THELIB).so.$(MAJOR)
 	rm -f $(UTIL) $(UTIL).o $(UTIL).exe # man clean ?
 
-INSTALL ?= cp -a
+# Installed files belong to whoever runs 'make install' (root under sudo), not to whoever built them.
+INSTALL         ?= install
+INSTALL_PROGRAM ?= $(INSTALL) -m 755
+INSTALL_DATA    ?= $(INSTALL) -m 644
 
 MKDIR   ?= mkdir -p
 
 install: $(ARCHIVE) $(HEADER) $(UTIL) $(MANFILE)
 	$(MKDIR)              $(DESTDIR)$(PREFIX)/$(LIB)/
-	$(INSTALL) $(ARCHIVE) $(DESTDIR)$(PREFIX)/$(LIB)/
+	$(INSTALL_PROGRAM) $(ARCHIVE) $(DESTDIR)$(PREFIX)/$(LIB)/
 	$(MKDIR)              $(DESTDIR)$(PREFIX)/include/
-	$(INSTALL) $(HEADER)  $(DESTDIR)$(PREFIX)/include/
+	$(INSTALL_DATA) $(HEADER) $(DESTDIR)$(PREFIX)/include/
 	$(MKDIR)              $(DESTDIR)$(PREFIX)/bin/
-	$(INSTALL) $(UTIL)    $(DESTDIR)$(PREFIX)/bin/
+	$(INSTALL_PROGRAM) $(UTIL) $(DESTDIR)$(PREFIX)/bin/
 	$(MKDIR)              $(DESTDIR)$(PREFIX)/share/man/man1/
-	$(INSTALL) $(MANFILE) $(DESTDIR)$(PREFIX)/share/man/man1/
-	$(MAKE) -C man install DESTDIR="$(DESTDIR)" PREFIX="$(PREFIX)"
+	$(INSTALL_DATA) $(MANFILE) $(DESTDIR)$(PREFIX)/share/man/man1/
 ifeq ($(UNAME), Darwin)
-	$(INSTALL) $(THELIB).dylib       $(DESTDIR)$(PREFIX)/$(LIB)/
+	ln -s -f $(ARCHIVE) $(DESTDIR)$(PREFIX)/$(LIB)/$(THELIB).dylib
 else
-	$(INSTALL) $(THELIB).so          $(DESTDIR)$(PREFIX)/$(LIB)/
-	$(INSTALL) $(THELIB).so.$(MAJOR) $(DESTDIR)$(PREFIX)/$(LIB)/
+	ln -s -f $(ARCHIVE) $(DESTDIR)$(PREFIX)/$(LIB)/$(THELIB).so
+	ln -s -f $(ARCHIVE) $(DESTDIR)$(PREFIX)/$(LIB)/$(THELIB).so.$(MAJOR)
 	@if [ -z "$(DESTDIR)" ]; then echo "Run 'sudo ldconfig' to refresh the linker cache."; fi
 endif
+
+# The API man pages (section 3coda-c) are optional: 'make install-man'.
+install-man:
+	$(MAKE) -C man install DESTDIR="$(DESTDIR)" PREFIX="$(PREFIX)"
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/$(LIB)/$(ARCHIVE)

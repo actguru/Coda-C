@@ -1,5 +1,5 @@
 #pragma once
-/* www.coda-c.com  coda-c.h / Version 4.3
+/* www.coda-c.com  coda-c.h / Version 4.4
 
 Copyright (C) 2026 Stephen M. Jones
 
@@ -22,6 +22,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 
 	#include <string.h>
 	#include <stdlib.h>
+	#include <stddef.h>
 	#include <stdbool.h>
 	#include <stdint.h>
 	typedef struct tm struct_tm;
@@ -51,10 +52,8 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 	#if    _WIN32
 		#define coda_printf gnu_printf
 	#elif __linux__
-		#define LINUX 1
 		#define coda_printf printf
 	#else
-		#define APPLE 1
 		#define coda_printf printf
 	#endif
 
@@ -67,7 +66,8 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 	#define CodaAka(fun,clas2) codac_sig(OClass(class),OBind1_2(sig,fun),OBind1_2(clas2,fun))
 	#define OSig(sig)			(*sig)
 	#define OSig$(sig,...) (*sig)(Obj,##__VA_ARGS__); sig_(sig)
-	#define sig_(name) ConstChar OBind1_2(sig,name)=Os(#name)
+	#define sig_(name) static const char OBind1_2(sigtext,name)[]=Os_(#name); \
+		ConstChar OBind1_2(sig,name)=(ConstChar)OBind1_2(sigtext,name)+2
 
 	#define $class(name) OBind1_2M(class,name)
 	#define $boot(name) static $CONSTRUCTOR void $class(name)(void)
@@ -200,8 +200,8 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 	#define setO(var,obj) ({ __auto_type _vp=(&var);__auto_type _obj=obj;keepO(_obj);freeO(*_vp);*_vp=_obj; })
 	#define setO_take(var,obj) ({ __auto_type _vp=(&var);__auto_type _obj=obj;       freeO(*_vp);*_vp=_obj; })
 
-	#define getter$(type,var,body) type $(var) { return(body); }
-	#define setter$(type,var,body) void $(OBind1_2(set,var),type value) { body; }
+	#define getter$(type,var,body) type function$(var) { return(body); }
+	#define setter$(type,var,body) void function$(OBind1_2(set,var),type value) { body; }
 	#define self$  ({ class ooo=spindleO(self,&OBind1_2M(Isa,class)); Assert_(ooo); ooo; })
 	#define property$(type,var,body1,body2) getter$(type,var,body1); setter$(type,var,body2)
 
@@ -237,7 +237,6 @@ CodaClassDef(ConstChar,char,Char);
 	extern ConstChar sig_setKey;
 	extern ConstChar sig_subKey;
 	extern ConstChar sig_removeKey;
-	extern ConstChar sig_AllKeys;
 	extern ConstChar sig_xmlTag;
 CodaClassDef(Dictionary,struct Dictionary_,Root);
 CodaClassDef(CDictionary,struct Dictionary_,Root);
@@ -262,7 +261,6 @@ CodaClassDef(Void,void,0);
 	typedef void OSig(setKey)(Obj,char *key,Obj obj);
 	typedef Obj  OSig(subKey)(Obj,char *key);
 	typedef bool OSig(removeKey)(Obj,char *key);
-	typedef $FROZEN_DICT Pointer OSig(AllKeys)(Obj);
 	typedef Char OSig(xmlTag)(Obj);
 	typedef int   OSig(get_count)(Obj obj) ;
 	typedef Char  OSig(Info)(Obj obj) ;
@@ -316,7 +314,8 @@ CodaClassDef(Void,void,0);
 	#define method$def(type,sig,...) \
 		static type function$(sig,##__VA_ARGS__)
 
-	#define SubClassOk() static_assert(sizeat(class)%sizeof(void*)==0,"subclass object wrong size?")
+	#define SubClassOk() static_assert(sizeat(class)%(2*sizeof(void*))==0, \
+		"subclass storage is not a multiple of malloc's alignment, pad it")
 	enum { CodaUnreg_OK=0, CodaUnreg_Busy=1, CodaUnreg_Subclassed=2, CodaUnreg_NotFound=3 };
 void clean_C(const void *vp);
 $RETNONZERO pointer allocC(size_t size);
@@ -348,6 +347,7 @@ Char Array_Join(Array array,char *delimiter);
 Char Char_Value(const char *string);
 Char $FORMAT12 Char_F(char *cs,...);
 Char Char_NewBlock(Char self,int count,pointer address);
+Char $FORMAT12 Char_Fmax(char *cs,...);
 CDictionary Class_dictionary_unlocked(void);
 void Class_register(Obj obj);
 extern void (*Coda_C_Locker)(bool lockit);
@@ -357,13 +357,14 @@ Char Array_Diag(Array array);
 bool OisaClass(Obj obj,Obj classobj);
 void etor_container(Obj obj,Obj self);
 void ekeep_container(Obj obj,Obj self);
+$FROZEN_DICT Pointer Dictionary_AllKeysC(Dictionary self);
 int Dictionary_get_count(Dictionary self);
 #define Dictionary_count Dictionary_get_count
 void Dictionary_setKey(Dictionary self,char *key,Obj obj);
 bool Dictionary_removeKey(Dictionary self,char *key);
 int Dictionary_removeObject(Dictionary self,Obj obj);
 Obj Dictionary_subKey(Dictionary self,char *key);
-$FROZEN_DICT Pointer Dictionary_AllKeys(Dictionary self);
+$DEPRECATED $FROZEN_DICT Pointer Dictionary_AllKeys(Dictionary self);
 void Dictionary_set_name(Dictionary self,char* name);
 Char Dictionary_get_name(Dictionary self);
 #define Dictionary_name Dictionary_get_name

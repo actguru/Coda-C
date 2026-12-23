@@ -1,9 +1,9 @@
-.Dd August 19, 2026
+.Dd December 23, 2026
 .Dt CODA-H "" "Coda-C"
 .Os Multiplatform
 .Sh NAME
 .Nm coda-h
-.Nd Header Generator (Version 6.1)
+.Nd Header Generator (Version 4.4)
 .Sh SYNOPSIS
 .Nm
 .Op option ...
@@ -40,10 +40,17 @@ removed and are recorded in a header file.
 Lines starting with the C inline comment and a greater than symbol \fI"//>"\fR symbol operate as above
 except these lines are processed first and wind up at the top of the header.
 .sp
+If such a line is inside an \fI#if\fR or \fI#elif\fR that tests \fI__APPLE__\fR, \fI__linux__\fR or \fI_WIN32\fR,
+the header has the same check around it. The check is lost in an \fI#else\fR branch and after a nested \fI#endif\fR.
+.sp
 For regular C function to be prototyped they must start at the start of line without proceeding white space.
 .sp
 Macros like \fICodaStatic()\fR (used to embed files) and \fICodaLink()\fR (used to force linkage)
 will generate additional C code.
 .sp
+.Sh EXIT STATUS
+.Nm
+exits with 0 on success. If a file can't be written completely, for example because the disk is full,
+it exits with an error and leaves the existing headers as they were.
 .Sh COPYRIGHT
 Copyright (c) 2026  Stephen M. Jones, Affero GPL 3.

@@ -3,7 +3,54 @@
 
 ============================================================
 
-## 4.3 (2026-12-13) CURRENT VERSION
+## 4.4 (2026-12-23) CURRENT VERSION
+ 
+### 🔴 Breaking changes since 4.3
+
+- `SubClassOk()` now requires subclass storage to be a multiple of `2*sizeof(void*)` instead of the pointer size. That is 16 bytes on 64-bit systems, the alignment `malloc` gives. On 32-bit systems it is 8, although some, such as gcc on 32-bit x86, need 16. A subclass that holds a single pointer, `huge` or `double` no longer compiles with it until an unused field is added. The object layout has not changed, so compiled programs are not affected.
+- `AllKeys` is no longer a virtual function. `sig_AllKeys` is gone, so `obj_(AllKeys,dict)` does not compile, and a program built with 4.3 that uses it does not run with the 4.4 library. Call `Dictionary_AllKeysC()` instead.
+- `coda-c.h` no longer defines `LINUX` and `APPLE`. Code that tests them still compiles, but skips those sections without a message. Test `__linux__` and `__APPLE__` instead. `coda-h` recognizes only the new names too, together with `_WIN32`, when it copies the platform check around a `//|` or `//>` line.
+
+### 🟢 Added
+
+- `Dictionary_AllKeysC()` returns the keys of a dictionary as a `NULL`-terminated array in plain memory, released with `cleanC` or `freeC`. The object size limit does not apply, so it works for any number of keys.
+- `Char_Fmax()` formats like `Char_F()`, for results up to 16,777,214 characters, the longest string an object holds. `Char_F()` still cuts output off at 4,095.
+
+### 🟢 Fixed
+
+- `coda-h` copied a function parameter into a 128 byte buffer before checking its length, so a longer one overwrote the stack. Parameters up to 511 characters now work, and a longer one is an error.
+- `make install` used `cp -a`, which left the installed files owned by the account that built them. It now uses `install`, so under `sudo` they belong to root. `INSTALL_PROGRAM` and `INSTALL_DATA` can be overridden; `INSTALL` is now the `install` command.
+- `Memory_SecurityOn` did not clear freed objects when `coda-c.c` was compiled with gcc `-O2` without `-fPIC`: the compiler removed the `memset`.
+- Releasing structures nested about 100,000 deep ran out of stack. Past 64 KB of stack, about 200 to 500 levels, objects now wait in an array that is emptied before the outermost `freeO()` returns.
+- `Char_Value()`, `Keyword_Value()`, `Keyword_TakeItem()` and dictionary keys measured strings in `int`. A string over 4 GB wrapped to a small buffer, and the copy wrote past its end.
+- `Dictionary_keywordFromWord()` did not compile in a program that included only `coda-c.h`. The header now includes `<stddef.h>`, which defines the `offsetof` it uses.
+- Virtual calls aborted with "does not respond to" in programs built with gcc `-flto`, because the compiler made more than one copy of a signature's text and signatures are compared by address. The text is now a named constant with one address. Recompile code that defines signatures with the new `coda-c.h` to get the fix.
+- `Dict_take()` on a `CDictionary` released the value it had just stored, which left a dangling pointer in the dictionary. A `CDictionary` now only stores the pointer, as `Array_take()` does on a `CArray`.
+- `coda-h` did not check for write errors. On a full disk it replaced a good `coda_generated.H` with a cut-off one and reported "Updated". It now keeps the old files, removes its temporary ones and exits with an error.
+
+### 🟡 Changed
+
+- `make install` no longer installs the man pages for the library functions. `make install-man` installs them. `make uninstall` removes both.
+- `Dictionary_AllKeys()` is deprecated in favor of `Dictionary_AllKeysC()`. It still works, with a compiler warning, and still aborts above 2,097,151 keys, which is now documented. To change a call, replace `cleanO` with `cleanC` (or `freeO` with `freeC`) and `Pointer_count(keys)` with `Dictionary_count(dict)`.
+- The library versions that `coda-h` lists are now in the order they were registered, oldest first.
+- macOS: the minimum version in the Makefile (`MACMIN`) is 10.8 again. It was 11.0 in 4.3.
+
+### 🟢 Documentation
+
+- New man pages and reference entries for `Dictionary_AllKeysC` and `Char_Fmax`. Man pages regenerated for 4.4.
+- `README.md`, `USAGE.md` and `LIMITS.md` describe experimental Windows support: compile `coda-c.c` and `coda-c.h` into a program with MinGW-w64 gcc or clang.
+- The class examples in the guides and man pages are padded to pass the new `SubClassOk()`.
+- `LIMITS.md` describes how deeply nested structures are released, and what `ToContainer()` prints after an abort inside it is recovered with `longjmp`.
+- `LIMITS.md` also covers plugins that define classes with the same name, and sizes too large for an `int` passed to `newOC()` or `alocO()`.
+- `Array_Join()` is documented as being for plain `Char` objects and `Os()` constants only, not for `Char` subclasses with fields of their own.
+
+### 🟢 Tests
+
+- 104 tests in `test_coda`, up from 91. `make check` also runs new tests of `coda-h`, of virtual calls in a build with `-flto`, of `coda-c.h` included by itself, of the sizes `SubClassOk()` accepts and, on Linux, of the security wipe in an optimized build.
+
+============================================================
+
+## 4.3 (2026-12-13)
 
 ### 🟢 Fixed
 

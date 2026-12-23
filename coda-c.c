@@ -23,7 +23,6 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 
 	#include <stdatomic.h>
 	#include <stdarg.h>
-	#include <stddef.h>
 	#include <math.h>
 	#include <time.h>
 	#include <sys/stat.h>
@@ -36,7 +35,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 
 	#define QWebsite "www.coda-c.com"
 	#define QCopyYears	"2026"
-	#define QVersion	"4.3"
+	#define QVersion	"4.4"
 
 	#define CODA_C_RAW  1
 	#include "./coda-c.h"
@@ -50,6 +49,7 @@ extern CDictionary Class_dictionary_dict;
 void CMux_dtor(pointer cmux);
 void *CMux_Data4Key(pointer cmux,char *key);
 void *CMux_KeyData(pointer cmux,char *key,pointer data);
+struct csKeyword_ *csKeyword_new(const char *key,pointer data);
 void Dictionary_dtor(Dictionary self);
 void Dictionary_hash_build(Dictionary dict);
 bool DictHash_keyobj(Dictionary dict,char *key,pointer obj);
@@ -63,6 +63,7 @@ Obj Memory_newOO(CodaCLASS *clas,int count);
 struct CodaStructMeta_ *Memory_metanext(struct CodaStructMeta_ *meta);
 Char Root_Info(Root self);
 extern CDictionary Signature_dictionary_dict;
+int4 strlen_maxOdie(const char *string,const char *funstr);
 extern CDictionary Version_dictionary_dict;
 
 void clean_C(const void *vp) { freeC(*(void **)vp); }
@@ -89,6 +90,8 @@ static double Array_FACTOR=1.60;
 
 	struct Array_ { Char name; Pointer alla; int count,nel,zerox; } ;
 
+	#define eleAddr(ptr,index) (ptr->alla + ptr->zerox + (index))
+
 	CodaClassZeros(etor,bits,kize,ekeep);
 	#define CArray_dtor Array_dtor
 	#define CArray_itor Array_itor
@@ -105,7 +108,6 @@ static int count2nel(int count) {
 	int nel=(int)llround(count*Array_FACTOR); Assert_(nel>count+3);
 	return(nel);
 	}
-	#define eleAddr(ptr,index) (ptr->alla + ptr->zerox + index)
 
 static bool CArray_copyBlock(CArray self,int dix,int count,Pointer block) {
 	Pointer pdest=eleAddr(self,dix);
@@ -406,7 +408,8 @@ CodaClass(Char,char,Root);
 
 class Char_Value(const char *string) {
 	if (!string) return(0);
-	char *cp=newOC(Char,cs_length(string)+1); cs_strcopy(cp,string); return(cp);
+	int4 len=strlen_maxOdie(string,__func__);
+	Char self=newOC(Char,len+1); cs_blockCopy(self,string,len); return(self);
 	}
 
 class $FORMAT12 Char_F(char *cs,...) {
@@ -638,7 +641,6 @@ void ekeep_container(Obj obj,Obj self) {
 typedef void OSig$(setKey,char *key,Obj obj) ;
 typedef Obj  OSig$(subKey,char *key) ;
 typedef bool OSig$(removeKey,char *key) ;
-typedef $FROZEN_DICT Pointer OSig$(AllKeys) ;
 typedef Char OSig$(xmlTag) ;
 
 #define class Dictionary
@@ -679,10 +681,8 @@ void $(setKey,char *key,Obj obj) {
 		}
 	  else {
 		++_ mux.count;
-		ptr=allocC(sizeof(csKeyword)+cs_length(key)+1);
-			cs_strcopy(ptr->key,key);
+		ptr=csKeyword_new(key,obj);
 		ptr->nxt=_ list; _ list=ptr;
-		ptr->data=obj;
 		}
 	_$(auto);
 	}
@@ -734,7 +734,7 @@ Obj $(subKey,char *key) {
 	return(0);
 	}
 
-$FROZEN_DICT Pointer $(AllKeys) {
+$DEPRECATED $FROZEN_DICT Pointer $(AllKeys) {
 	int nel=Dictionary_count(self); if (nel<=0) return(0);
 	Pointer vec=newOC(Pointer,nel);
 	csKeyword *ptr=_ list;
@@ -773,7 +773,7 @@ void $(set_name,char* name) {
 Char $(get_name) { return _ name; }
 
 $boot(StephenMJones) {
-	CodaSig(get_count); CodaSig(AllKeys);
+	CodaSig(get_count);
 	CodaSig(set_name); CodaSig(get_name);
 	CodaSig(setKey); CodaSig(subKey);
 	CodaSig(removeKey); CodaSig(removeObject);
@@ -781,7 +781,7 @@ $boot(StephenMJones) {
 
 void $(takeKey,char *key,Obj $CONSUMED obj) {
 	Dict_set(self,key,obj);
-	freeO(obj);
+	etor_container(obj,self);
 	}
 
 #undef class
@@ -816,12 +816,6 @@ int4 Dictionary_autoDisable(Dictionary dict,bool disable) {
 	dict->mux.flags=disable;
 	return(THRESHOLD);
 	}
-
-/* static uint32_t hash_djb2(const char *string) {
-	uint32_t hash=5381; const unsigned char *str=(const unsigned char *)string;
-	for(uint32_t cc;0!=(cc= *str++);) hash=((hash<<5)+hash)^cc;
-	return(hash);
-	} */
 
 static uint32_t hash_FNVmix(const char *string) {
 	const unsigned char *str=(const unsigned char *)string;
@@ -908,8 +902,7 @@ bool DictHash_keyobj(Dictionary dict,char *key,pointer obj) {
 		if (!dict_key) {
 			if (freeslot!=EOF) { ele=(&mux->array[freeslot]); --mux->empty; }
 			++dict->mux.count;
-			csKeyword *ptr=allocC(sizeof(csKeyword)+cs_length(key)+1);
-			ptr->data=obj; cs_strcopy(ptr->key,key);
+			csKeyword *ptr=csKeyword_new(key,obj);
 			ptr->nxt=dict->list; dict->list=ptr;
 			ele->key= ptr->key;
 			ele->data= 0;
@@ -1054,17 +1047,17 @@ CodaClass(Keyword,struct Keyword_,Root);
 
 class Keyword_Value(char *word,Obj item) {
 	if (!word) return(0);
-	class self=newOC(class,cs_length(word)+1);
-		cs_strcopy(_ word,word);
-		_ item=keepO(item);
+	int4 len=strlen_maxOdie(word,__func__);
+	class self=newOC(class,len+1); cs_blockCopy(_ word,word,len);
+	_ item=keepO(item);
 	return(self);
 	}
 
 class Keyword_TakeItem(char *word,Obj item) {
 	if (!word) return(0);
-	class self=newOC(class,cs_length(word)+1);
-		cs_strcopy(_ word,word);
-		_ item=item;
+	int4 len=strlen_maxOdie(word,__func__);
+	class self=newOC(class,len+1); cs_blockCopy(_ word,word,len);
+	_ item=item;
 	return(self);
 	}
 
@@ -1120,6 +1113,12 @@ Obj Memory_aloc(int size,CodaCLASS *clas,int extra) {
 
 bool Memory_SecurityOn=1;
 
+	static void *(* const volatile Memory_wipe)(void *,int,size_t)=memset;
+
+	enum { FREE_STACK=64*1024 };
+	static __thread CArray free_wait=0;
+	static __thread char *free_top=0;
+
 void Memory_free(Obj obj) {
 	if (!obj) return;
 	if (isOs(obj)) return;
@@ -1137,6 +1136,16 @@ void Memory_free(Obj obj) {
 #endif
 
 	if (count==0) {
+
+		char *here=__builtin_frame_address(0),*top=free_top;
+		if (here>top) free_top=here;
+		  else if (top-here>FREE_STACK) {
+			if (!free_wait) free_wait=newO(CArray);
+			Array_add(free_wait,meta);
+			return;
+			}
+	destroy:;
+
 		CodaStructMeta *ptr=meta;
 		for(int j=0;ptr && j<CodaMaxMeta;ptr=Memory_metanext(ptr),++j) {
 			CodaCLASS *clas=ptr->clas;
@@ -1149,9 +1158,17 @@ void Memory_free(Obj obj) {
 				}
 			}
 		Assert_(!ptr);
-		if (Memory_SecurityOn) cs_blockZero(meta,Memory_totalMeta0Size(meta));
+		if (Memory_SecurityOn) Memory_wipe(meta,0,Memory_totalMeta0Size(meta));
 		freeC(meta);
 		--Object_Counter;
+
+		if (free_wait) {
+			if (free_wait->count) meta=*eleAddr(free_wait,--free_wait->count);
+			  else { meta=obj2meta0(free_wait); free_wait=0; }
+			goto destroy;
+			}
+		free_top=top;
+
 		}
 	}
 
@@ -1617,5 +1634,43 @@ int Signature_unregister(char *name) {
 	if (!result) Dict_set(sigs,name,0);
 	coda_unlock();
 	return(result);
+	}
+
+$FROZEN_DICT Pointer Dictionary_AllKeysC(Dictionary self) {
+	int nel=Dictionary_count(self); if (nel<=0) return(0);
+	Pointer vec=allocC(((size_t)nel+1)*sizeof(pointer));
+	csKeyword *ptr=_ list;
+	for(int j=nel-1;ptr && j>=0;ptr=ptr->nxt,--j)
+		vec[j]=ptr->key;
+	return(vec);
+	}
+
+Char $FORMAT12 Char_Fmax(char *cs,...) {
+	char buf[4096]; va_list ap; va_start(ap,cs); int len=vsnprintf(buf,sizeof(buf),cs,ap); va_end(ap);
+	if (len>=0 && len<(int)sizeof(buf)) return Char_Value(buf);
+
+	int most=(int)Memory_alocO_max();
+	int size=(len<0 ? (int)sizeof(buf) : len<most ? len+1 : most);
+
+	Char text=newOC(Char,size); va_start(ap,cs); vsnprintf(text,size,cs,ap); va_end(ap);
+	text[size-1]=0;
+
+	return(text);
+ 	}
+
+struct csKeyword_ *csKeyword_new(const char *key,pointer data) {
+	size_t len=strlen(key);
+	csKeyword *ptr=allocC(sizeof(csKeyword)+len+1);
+	cs_blockCopy(ptr->key,key,len);
+	ptr->data=data;
+	return(ptr);
+	}
+
+int4 strlen_maxOdie(const char *string,const char *funstr) {
+
+	size_t max=(size_t)Memory_alocO_max(),len=strnlen(string,max);
+	if (len>=max) Die_("%s; a string of %zu or more characters is too large for one object",funstr,max);
+
+	return((int4)len);
 	}
 
