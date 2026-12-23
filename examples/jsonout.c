@@ -30,9 +30,9 @@ int main() {
 // implement methods for the three classes we used
 #define class Dictionary
 	method$(void,JSON_out,FILE* os,int indent) {
-		cleanO Pointer keys=Dictionary_AllKeys(self);
+		int nel=Dictionary_count(self);
+		cleanC Pointer keys=Dictionary_AllKeysC(self);
 		indent+=4; printf("{\n%*s",indent,"");
-		int nel=Pointer_count(keys);
 		for(int j=0;j<nel;++j) {
 			char* key=keys[j];
 			printf("\"%s\" : ",key);

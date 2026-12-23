@@ -5,8 +5,8 @@
 int main() {
 	printf("\n=== Coda-C Registered Classes\n");
 	Dict cd=Class_dictionary_unlocked();
-	cleanO Pointer list=Dictionary_AllKeys(cd);
-	for(int j=0;j<Pointer_count(list);++j) {
+	cleanC Pointer list=Dictionary_AllKeysC(cd);
+	for(int j=0;j<Dictionary_count(cd);++j) {
 		char* key=list[j];
 		Obj co=Dict_sub(cd,key); // class object
 		Char msg=0;
@@ -26,8 +26,8 @@ int main() {
 
 	printf("\n=== Coda-C Registered Signatures\n");
 	Dict sd=Signature_dictionary_unlocked();
-	cleanO Pointer sigs=Dictionary_AllKeys(sd);
-	for(int j=0;j<Pointer_count(sigs);++j) {
+	cleanC Pointer sigs=Dictionary_AllKeysC(sd);
+	for(int j=0;j<Dictionary_count(sd);++j) {
 		printf("%s(), ",(char *)sigs[j]);
 		if (j%7==6) printf("\n");
 		}
@@ -35,8 +35,8 @@ int main() {
 
 	printf("\n=== Coda-C Registered Versions\n");
 	Dict vd=Version_dictionary_unlocked();
-	cleanO Pointer vers=Dictionary_AllKeys(vd);
-	for(int j=0;j<Pointer_count(vers);++j) {
+	cleanC Pointer vers=Dictionary_AllKeysC(vd);
+	for(int j=0;j<Dictionary_count(vd);++j) {
 		char* key=vers[j];
 		char* txt=Dict_sub(vd,key);
 		printf("%s: %s\n",key,txt);
@@ -62,9 +62,9 @@ Class: Void            *** root class ***
 === Coda-C Registered Signatures
 Info(), ToString(), xmlTag(), ToDelimiter(), ToStringSub(), get_count(), subInt(), 
 NewBlock(), addObject(), removeLast(), removeObject(), removeAll(), set_name(), get_name(), 
-FromString(), AllKeys(), setKey(), subKey(), removeKey(), 
+FromString(), setKey(), subKey(), removeKey(), 
 
 === Coda-C Registered Versions
-Coda-C: 3.0, www.coda-c.com, Copyright (c) 2026  Stephen M. Jones, Affero GPL 3.
+Coda-C: 4.4, www.coda-c.com, Copyright (c) 2026  Stephen M. Jones, Affero GPL 3.
 
 */

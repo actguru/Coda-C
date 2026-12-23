@@ -1,5 +1,5 @@
 // Adding a destructor to a class
-	#define CODA_C_RAW 1 // short macros defined
+
 	#include <coda-c.h>
 
 	struct Person_ { Char name; int age; };
@@ -8,10 +8,10 @@
 #define class Person
 	
 CodaClassZeros(itor,kize,etor,ekeep,bits); // dtor removed from list
-static void $(dtor) { freeO(_ name); printf("_ name was destroyed!\n"); }
+static void function$(dtor) { freeO(self->name); printf("_ name was destroyed!\n"); }
 CodaClass(Person,struct Person_,Root);
 
-	property$(Char,name,_ name, setO_take(_ name,Char_Value(value)) );
+	property$(Char,name,self->name, setO_take(self->name,Char_Value(value)) );
 	property$_(int,age);
 
 class Person_WithNameAge(char *name,int age)  {
@@ -21,8 +21,8 @@ class Person_WithNameAge(char *name,int age)  {
 	return(self);
 	}
 
-void $(sayHello) {
-	printf("Hello, my name is %s and I am %d years old.\n", _ name, _ age);
+void function$(sayHello) {
+	printf("Hello, my name is %s and I am %d years old.\n", self->name, self->age);
 	}
 #undef class // Person
 

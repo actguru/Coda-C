@@ -18,9 +18,10 @@ void function$(sayHello) { obj_(saySomething,self,"Hello, world!"); } // virtual
 method$(void,saySomething,char* greeting) { printf("%s\n", greeting); }
 #undef class // XyzPerson
 
+	typedef struct pad16_ { huge a,b; } pad16;
 #define class XyzShoutingPerson
 CodaClassZerosC();
-CodaClass(XyzShoutingPerson,huge,XyzPerson); // unused 'huge' storage - 4 bytes
+CodaClass(XyzShoutingPerson,pad16,XyzPerson); // unused 'huge a,b' storage - 16 bytes
 
 method$(void,saySomething,char* greeting) {
 	cleanO Char upper=Char_Value(greeting); cs_cap(upper); // cleanO: release 'upper' at scope end

@@ -1,6 +1,5 @@
 // Coda-C subclass examples
 
-	#define CODA_C_RAW 1 // short macros defined
 	#include <coda-c.h> // shapes.c  08/20/2026
 	#include <math.h>
 
@@ -13,18 +12,18 @@ CodaClass(Shape,struct Shape_,Root);
 	typedef double OSig$(calculate_perimeter); // defines function type and signature key
 #undef class // Shape
 
-	struct Circle_ { double radius; };
+	struct Circle_ { double radius,spare; };
 #define class Circle
 CodaClassZerosC(); // 3. INHERITANCE: Circle inherits from Shape
 CodaClass(Circle,struct Circle_,Shape);
-	getter$(double,radius,_ radius); // double Circle_radius(Circle self) { return _ radius; }
-	method$(double,calculate_area) { return(M_PI * _ radius * _ radius); }
-	method$(double,calculate_perimeter) { return(2.0 * M_PI * _ radius); }
+	getter$(double,radius,self->radius); // double Circle_radius(Circle self) { return self->radius; }
+	method$(double,calculate_area) { return(M_PI * self->radius * self->radius); }
+	method$(double,calculate_perimeter) { return(2.0 * M_PI * self->radius); }
 
 class Circle_new(Char color,double radius) {
 	class self=newO(class);
 	Shape_set_color((Obj)self,color);
-	_ radius=radius; // where #define _ self->
+	self->radius=radius;
 	return(self);
 	}
 SubClassOk(); // alignment check
@@ -34,13 +33,13 @@ SubClassOk(); // alignment check
 #define class Rectangle
 CodaClassZerosC();
 CodaClass(Rectangle,struct Rectangle_,Shape);
-	method$(double,calculate_area) { return _ width * _ height; }
-	method$(double,calculate_perimeter) { return 2.0 * (_ width + _ height); }
+	method$(double,calculate_area) { return self->width * self->height; }
+	method$(double,calculate_perimeter) { return 2.0 * (self->width + self->height); }
 
 class Rectangle_new(Char color,double width,double height) {
 	class self=newO(class);
 	Shape_set_color((Obj)self,color);
-	_ width=width; _ height=height;
+	self->width=width; self->height=height;
 	return(self);
 	}
 SubClassOk(); // alignment check
