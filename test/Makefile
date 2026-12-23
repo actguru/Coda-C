@@ -43,12 +43,56 @@ $(BIN): test_coda.c ../coda-c.c ../coda-c.h
 
 # UBSan reports go to a log and are summarised after the run. `check` does not fail on them
 # (use check-strict for that), but the library is currently clean.
-check: $(BIN)
+check: $(BIN) check-coda-h check-wipe check-lto check-subclassok check-header
 	@ASAN_OPTIONS=$(ASAN_LEAKS) UBSAN_OPTIONS=print_stacktrace=0 $(BIN) 2> $(UBLOG); rc=$$?; \
 	n=$$(grep -c 'runtime error' $(UBLOG)); \
 	if [ "$$n" -gt 0 ]; then echo "UBSan: $$n report(s) (full log: test/$(UBLOG))"; grep 'runtime error' $(UBLOG) | sort | uniq -c; fi; \
 	grep -v 'runtime error' $(UBLOG) | grep -E 'ERROR|FAIL|SUMMARY' ; \
 	exit $$rc
+
+# The header generator, with the same sanitizers.
+GEN     = $(BUILD)/coda-h
+$(GEN): ../coda-h.c ../coda-c.c ../coda-c.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) ../coda-h.c ../coda-c.c -o $(GEN) $(LIBS)
+
+check-coda-h: $(GEN) test_coda_h.sh
+	@ASAN_OPTIONS=detect_leaks=0 sh ./test_coda_h.sh "$(CURDIR)/$(GEN)"
+
+# Optimized and without sanitizers, see test_wipe.c. --wrap needs GNU ld or lld, so Linux only.
+WIPE    = $(BUILD)/test_wipe
+$(WIPE): test_wipe.c ../coda-c.c ../coda-c.h
+	@mkdir -p $(BUILD)
+	$(CC) -std=gnu17 -O2 -Wall -Wextra test_wipe.c ../coda-c.c -o $(WIPE) -Wl,--wrap=free $(LIBS)
+
+ifeq ($(UNAME_S),Linux)
+check-wipe: $(WIPE)
+	@$(WIPE)
+else
+check-wipe:
+	@echo "skipped  test_security_wipe_survives_optimizer (Linux only)"
+endif
+
+# Link-time optimization, see test_lto.c. gcc is told to split the program as far as it can, because
+# that is when it makes copies of constants.
+LTO     = $(BUILD)/test_lto
+LTOFLAGS = -flto
+ifeq ($(IS_CLANG),)
+LTOFLAGS += -flto-partition=max
+endif
+$(LTO): test_lto.c ../coda-c.c ../coda-c.h
+	@mkdir -p $(BUILD)
+	$(CC) -std=gnu17 -O2 -Wall -Wextra $(LTOFLAGS) -I.. test_lto.c ../coda-c.c -o $(LTO) $(LIBS)
+
+check-lto: $(LTO)
+	@$(LTO)
+
+# A program that includes only coda-c.h
+check-header: ../coda-c.h test_header.c
+	@$(CC) -std=gnu17 -Wall -Wextra -Werror -fsyntax-only test_header.c && echo "ok       header_alone"
+
+check-subclassok: ../coda-c.h test_subclassok.sh
+	@sh ./test_subclassok.sh "$(CC)"
 
 check-strict: $(BIN)
 	@ASAN_OPTIONS=$(ASAN_LEAKS) UBSAN_OPTIONS=print_stacktrace=0:halt_on_error=1 $(BIN)
@@ -59,4 +103,4 @@ check-known: $(BIN)
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: check check-strict check-known clean
+.PHONY: check check-coda-h check-wipe check-lto check-subclassok check-header check-strict check-known clean

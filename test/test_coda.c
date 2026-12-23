@@ -94,15 +94,16 @@ CodaClassZerosC();
 CodaClass(Shape,int,Root);
 method$(int,area,int scale) { return 0*scale; (void)self; }
 #undef class
+struct Pad16_ { huge unused[2]; };            // subclass storage that passes SubClassOk()
 #define class Square
 CodaClassZerosC();
-CodaClass(Square,huge,Shape);
+CodaClass(Square,struct Pad16_,Shape);
 method$(int,area,int scale) { return 100*scale; (void)self; }
 SubClassOk();
 #undef class
 #define class Circle
 CodaClassZerosC();
-CodaClass(Circle,huge,Shape);
+CodaClass(Circle,struct Pad16_,Shape);
 method$(int,area,int scale) { int base=super_(area,self,scale); return base+314*scale; }
 SubClassOk();
 #undef class
@@ -117,7 +118,7 @@ method$(int,ephemeral_ping) { return 7; (void)self; }
 #undef class
 #define class EphemeralKid
 CodaClassZerosC();
-CodaClass(EphemeralKid,huge,Ephemeral);
+CodaClass(EphemeralKid,struct Pad16_,Ephemeral);
 SubClassOk();
 #undef class
 
@@ -284,6 +285,27 @@ static void test_char_f_truncates_at_4095(void) {
 	char big[6000]; memset(big,'a',sizeof(big)-1); big[sizeof(big)-1]=0;
 	cleanO Char c=Char_F("%s",big);
 	CHECK_EQ(strlen(c),4095);
+	}
+
+static void test_char_fmax_long(void) {
+	int most=(int)Memory_alocO_max(); char *big=allocC((size_t)most+100); memset(big,'a',(size_t)most+99);
+	int want[]={4000,4094,4095,4096,20000,most-1,most,most+99};
+	for(int j=0;j<8;++j) {
+		big[want[j]]=0;
+		cleanO Char c=Char_Fmax("%s",big);
+		CHECK_EQ(strlen(c),(want[j]<most ? want[j] : most-1));     // whole, up to the largest object
+		big[want[j]]='a';
+		}
+	big[5000]=0;
+	cleanO Char c=Char_Fmax("%d %s %.1f",12,big,2.5);                 // the arguments are read again
+	CHECK_EQ(strlen(c),5007); CHECK(!strncmp(c,"12 aaa",6)); CHECK_STR(c+5003," 2.5");
+	freeC(big);
+	}
+
+static void test_char_fmax_format_error(void) {
+	wchar_t bad[]={0x3b1,0};                                       // has no form in the C locale
+	cleanO Char c=Char_Fmax("before %ls after",bad);
+	CHECK(strlen(c)<4096);
 	}
 
 static void test_char_newblock(void) {
@@ -589,8 +611,8 @@ static void test_dict_remove_object(void) {
 static void test_dict_all_keys_and_scan(void) {
 	cleanO Dict d=newO(Dict);
 	Dict_set(d,"one",Os("1")); Dict_set(d,"two",Os("2")); Dict_set(d,"three",Os("3"));
-	cleanO Pointer keys=Dictionary_AllKeys(d);
-	CHECK_EQ(Root_count(keys),3);
+	cleanC Pointer keys=Dictionary_AllKeysC(d);
+	CHECK_EQ(Dictionary_count(d),3); CHECK(keys[3]==0);
 	int seen=0;
 	for(int j=0;j<3;++j) {
 		char *k=((char**)keys)[j];
@@ -604,7 +626,7 @@ static void test_dict_all_keys_and_scan(void) {
 		}
 	CHECK_EQ(walked,3);
 	cleanO Dict empty=newO(Dict);
-	CHECK(Dictionary_AllKeys(empty)==0);
+	CHECK(Dictionary_AllKeysC(empty)==0);
 	CHECK(Dictionary_scan(empty)==0);
 	}
 
@@ -1255,6 +1277,169 @@ static void test_array_take_block_count_overflow_rejected(void) {
 	CHECK_EQ(Array_count(c),1);
 	}
 
+
+// ---------------------------------------------------------------- 4.4 fixes
+static void test_dict_all_keys_c(void) {
+	CHECK(Dictionary_AllKeysC(NULL)==0);
+	cleanO Dictionary d=newO(Dictionary);
+	Dict_set(d,"one",Os("1")); Dict_set(d,"two",Os("2")); Dict_set(d,"three",Os("3"));
+	Dict_set(d,"one",Os("again")); Dictionary_removeKey(d,"two"); Dict_set(d,"two",Os("2"));
+	cleanC Pointer keys=Dictionary_AllKeysC(d);
+	CHECK_EQ(Dictionary_count(d),3); CHECK(keys[3]==0);
+	CHECK_STR(keys[0],"one"); CHECK_STR(keys[1],"three"); CHECK_STR(keys[2],"two");  // replacing a value keeps the place
+	CHECK(keys[0]!=0 && Dict_sub(d,keys[0])!=0);
+	}
+static void test_dict_all_keys_c_past_object_limit(void) {
+	int most=(int)(Memory_alocO_max()/(huge)sizeof(pointer)),nel=most+10; char key[16];
+	cleanO Dictionary d=newO(Dictionary);
+	for(int j=0;j<nel;++j) { snprintf(key,sizeof(key),"%d",j); Dict_set(d,key,Os("v")); }
+	cleanC Pointer keys=Dictionary_AllKeysC(d);
+	CHECK_EQ(Dictionary_count(d),nel); CHECK(keys[nel]==0);
+	int wrong=0; for(int j=0;j<nel;++j) if (atoi(keys[j])!=j) ++wrong;
+	CHECK_EQ(wrong,0);
+	}
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+static void test_dict_all_keys_deprecated(void) {  // still works as before
+	cleanO Dictionary d=newO(Dictionary);
+	CHECK(Dictionary_AllKeys(d)==0);
+	Dict_set(d,"one",Os("1")); Dict_set(d,"two",Os("2"));
+	cleanO Pointer keys=Dictionary_AllKeys(d);
+	CHECK_EQ(Pointer_count(keys),2); CHECK_STR(keys[0],"one"); CHECK_STR(keys[1],"two");
+	}
+#pragma GCC diagnostic pop
+
+// Deeply nested objects must not use up the stack when they are released
+static void test_free_deeply_nested(void) {
+	int depth=300000; Obj top=new_counted(1); dtor_n=0;
+	for(int j=0;j<depth;++j) {
+		if (j&1) { Dictionary d=newO(Dictionary); Dict_take(d,"in",top); top=d; }
+		  else   { Array a=newO(Array); Array_take(a,new_counted(2)); Array_take(a,top); top=a; }
+		}
+	huge before=Object_Counter;
+	freeO(top);
+	CHECK_EQ(before-Object_Counter,depth+depth/2+1);       // all gone when freeO returns
+	CHECK_EQ(dtor_n,4096);
+	}
+// Down to about 200 levels nothing waits: the inner object is destroyed before the next one outside it
+static void test_free_order_unchanged_when_shallow(void) {
+	Obj top=new_counted(100); dtor_n=0;
+	for(int j=99;j>0;--j) { Array a=newO(Array); Array_take(a,new_counted(j)); Array_take(a,top); top=a; }
+	freeO(top);
+	CHECK_EQ(dtor_n,100);
+	for(int j=0;j<100;++j) CHECK_EQ(dtor_log[j],100-j);
+	}
+// Many objects waiting at once: the array of waiting objects grows, empties and grows again
+static void test_free_wide_and_deep(void) {
+	huge before=Object_Counter; Obj top=new_counted(1);
+	for(int k=0;k<4;++k) {
+		int wide=(k&1 ? 40 : 30000); Array a=newO(Array); Array_take(a,top);
+		for(int j=0;j<wide;++j) { Array in=newO(Array); Array_take(in,new_counted(j)); Array_take(a,in); }
+		top=a; for(int j=0;j<900;++j) { Array up=newO(Array); Array_take(up,top); top=up; }
+		}
+	dtor_n=0; freeO(top);
+	CHECK_EQ(Object_Counter,before);                       // the array of waiting objects is gone too
+	CHECK_EQ(dtor_n,4096);
+	}
+// Aborts recovered out of destructors must not stop later deep structures from being destroyed
+#include <setjmp.h>
+static jmp_buf abort_at;
+static void abort_hook(Char msg,int trace) { (void)trace; freeO(msg); longjmp(abort_at,1); }
+#define class Faulty
+CodaClassDef(Faulty,int,Root);
+CodaClassZeros(itor,kize,etor,ekeep,bits);
+static void $(dtor) { if (*self) Die_("faulty destructor"); }
+CodaClass(Faulty,int,Root);
+#undef class
+static Obj nest_arrays(Obj inner,int depth) {
+	for(int j=0;j<depth;++j) { Array a=newO(Array); Array_take(a,inner); inner=a; }
+	return inner;
+	}
+static void free_after_aborts_child(void) {
+	volatile int aborts=0; Die_hook=abort_hook;
+	for(volatile int j=0;j<300;++j) {
+		Faulty f=newO(Faulty); *f=1; Obj top=nest_arrays(f,3);
+		if (setjmp(abort_at)==0) freeO(top); else ++aborts;
+		}
+	Die_hook=0; huge before=Object_Counter;
+	freeO(nest_arrays(new_counted(1),50000));
+	if (aborts==300 && Object_Counter==before) raise(SIGKILL);
+	}
+// In a child, which ends with SIGKILL when all is well: the aborts leak what they interrupted
+static void test_free_deep_after_aborts(void) { CHECK_EQ(dies_with_signal(free_after_aborts_child),SIGKILL); }
+
+// Subclasses that pass SubClassOk() leave every part aligned the way malloc aligns a block
+typedef float Vec4 __attribute__((vector_size(16)));
+struct VecBase_ { Vec4 v; };
+#define class VecBase
+CodaClassZerosC();
+CodaClass(VecBase,struct VecBase_,Root);
+#undef class
+#define class VecMid
+CodaClassZerosC();
+CodaClass(VecMid,struct Pad16_,VecBase);
+SubClassOk();
+#undef class
+#define class VecTop
+CodaClassZerosC();
+CodaClass(VecTop,struct Pad16_,VecMid);
+SubClassOk();
+#undef class
+static void test_subclassok_aligns_every_part(void) {
+	cleanO VecTop o=newO(VecTop); VecMid mid=spindleO(o,&Isa_VecMid); VecBase base=spindleO(o,&Isa_VecBase);
+	size_t align=2*sizeof(void *);
+	CHECK_EQ((uintptr_t)o%align,0); CHECK_EQ((uintptr_t)mid%align,0);
+	CHECK_EQ((uintptr_t)base%align,0);
+	base->v=(Vec4){1,2,3,4}; CHECK(base->v[3]==4);
+	}
+
+// Strings whose length does not fit in an int must stop the program, not wrap to a small object
+#if __SIZEOF_POINTER__==8
+#include <sys/mman.h>
+static char *huge_string(void) {                    // 4 GB + 10 characters, one 1 MB file mapped over and over
+	size_t mb=1<<20,n=4096; FILE *f=tmpfile(); if (!f || ftruncate(fileno(f),mb)) return(0);
+	char *one=mmap(0,mb,PROT_READ|PROT_WRITE,MAP_SHARED,fileno(f),0); if (one==MAP_FAILED) return(0);
+	memset(one,'a',mb);
+	char *all=mmap(0,(n+1)*mb,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON|MAP_NORESERVE,-1,0); if (all==MAP_FAILED) return(0);
+	for(size_t j=0;j<n;++j)
+		if (mmap(all+j*mb,mb,PROT_READ,MAP_SHARED|MAP_FIXED,fileno(f),0)==MAP_FAILED) return(0);
+	memset(all+n*mb,'b',10);
+	return(all);
+	}
+static void huge_char(void)    { char *s=huge_string(); if (!s) abort(); Char_Value(s); }
+static void huge_keyword(void) { char *s=huge_string(); if (!s) abort(); Keyword_Value(s,0); }
+static void huge_take(void)    { char *s=huge_string(); if (!s) abort(); Keyword_TakeItem(s,0); }
+static void test_huge_strings_abort(void) {
+	char *s=huge_string(); CHECK(s!=0); if (!s) return;
+	munmap(s,((size_t)4097)<<20);
+	CHECK_EQ(dies_with_signal(huge_char),SIGABRT);
+	CHECK_EQ(dies_with_signal(huge_keyword),SIGABRT);
+	CHECK_EQ(dies_with_signal(huge_take),SIGABRT);
+	}
+#else
+static void test_huge_strings_abort(void) { }
+#endif
+static void cdict_take(bool hashed) {              // a CDictionary never retains or releases its values
+	static int raw=7; huge before=Object_Counter;
+	CDictionary d=newO(CDictionary);
+	if (hashed) Dictionary_hash_default((Dictionary)d);
+	Char c=Char_Value("hello");
+	Dict_take((Dictionary)d,"k",c);
+	CHECK_EQ(Object_Counter-before,2);             // the value must still be alive
+	if (Object_Counter-before==2) { CHECK_EQ(countO(c),1); CHECK_STR(Dict_sub((Dictionary)d,"k"),"hello"); freeO(c); }
+	Dict_take((Dictionary)d,"k",&raw);              // replaced by a pointer that is not an object
+	CHECK(Dict_sub((Dictionary)d,"k")==(Obj)&raw);
+	CHECK_EQ(Dictionary_count((Dictionary)d),1);
+	freeO(d); CHECK_EQ(Object_Counter,before); CHECK_EQ(raw,7);
+	}
+static void test_cdict_take_does_not_release(void) { cdict_take(0); cdict_take(1); }
+
+static void test_string_at_object_limit(void) {
+	int most=(int)Memory_alocO_max(); char *s=allocC((size_t)most+1); memset(s,'x',most-1);
+	{ cleanO Char c=Char_Value(s); CHECK_EQ(sizeO(c),most); CHECK_EQ(strlen(c),most-1); }
+	freeC(s);
+	}
+
 int main(int argc,char **argv) {
 	(void)argc; (void)argv;
 	const char *known=getenv("CODA_KNOWN");
@@ -1267,7 +1452,8 @@ int main(int argc,char **argv) {
 	// Os constants
 	RUN(test_os_constants_are_not_objects); RUN(test_os_in_containers); RUN(test_keepO_on_os_is_noop);
 	// Char
-	RUN(test_char_value); RUN(test_char_f); RUN(test_char_f_truncates_at_4095); RUN(test_char_newblock);
+	RUN(test_char_value); RUN(test_char_f); RUN(test_char_f_truncates_at_4095);
+	RUN(test_char_fmax_long); RUN(test_char_fmax_format_error); RUN(test_char_newblock);
 	RUN(test_char_info_and_tostring);
 	// Array
 	RUN(test_array_basic); RUN(test_array_add_retains); RUN(test_array_take_consumes);
@@ -1299,6 +1485,15 @@ int main(int argc,char **argv) {
 	RUN(test_array_remove_block_overflow_rejected); RUN(test_array_take_block_count_overflow_rejected);
 	RUN(test_dict_remove_object_dtor_removes_next_key); RUN(test_dict_remove_object_releases_each_entry);
 	RUN(test_tocontainer_from_deeper_stack); RUN(test_tocontainer_cycles); RUN(test_array_small_remove_keeps_storage);
+
+	// 4.4 fixes
+	RUN(test_dict_all_keys_c);
+	RUN(test_dict_all_keys_c_past_object_limit);
+	RUN(test_dict_all_keys_deprecated);
+	RUN(test_free_deeply_nested); RUN(test_free_order_unchanged_when_shallow); RUN(test_free_wide_and_deep); RUN(test_free_deep_after_aborts);
+	RUN(test_subclassok_aligns_every_part);
+	RUN(test_huge_strings_abort); RUN(test_string_at_object_limit);
+	RUN(test_cdict_take_does_not_release);
 
 	if (run_known) {
 		printf("-- known issues --\n");
