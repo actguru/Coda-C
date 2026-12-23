@@ -21,7 +21,7 @@ A passing run ends like this:
 ok       test_root_info
 ok       test_allocC
 ...
-87 tests, 0 failed
+104 tests, 0 failed
 ```
 
 A failing check prints the file, line and expression before the `not ok` line:
@@ -38,6 +38,11 @@ The program exits with a non-zero status when any test fails, so it can gate a b
 | Target | Behavior |
 | --- | --- |
 | `check` | Runs the regression tests. UBSan reports are collected and summarized after the run, and do not fail it. A failed check, an ASan error or a leak does. |
+| `check-coda-h` | Tests of the header generator. Part of `check`. |
+| `check-header` | Compiles a program that includes only `coda-c.h`. Part of `check`. |
+| `check-subclassok` | Checks which storage sizes `SubClassOk()` accepts. Part of `check`. |
+| `check-wipe` | Checks, in an optimized build, that `Memory_SecurityOn` clears objects before they are released. Part of `check`, Linux only. |
+| `check-lto` | Checks that virtual calls work in a program built with `-flto`. Part of `check`. |
 | `check-strict` | UBSan stops the program at its first report. Use this once a version has no open undefined-behavior findings. |
 | `check-known` | Sets `CODA_KNOWN=1` to also run the `test_known_*` tests, which record behavior reported in code reviews. |
 
@@ -47,7 +52,7 @@ The program exits with a non-zero status when any test fails, so it can gate a b
 | --- | --- |
 | Memory | Retain counts, `cleanO` scopes, `NULL` safety, `Object_Counter` balance, zero count rejection |
 | `Os()` constants | Not objects, safe to keep and free, usable in containers |
-| `Char` | `Char_Value`, `Char_F` and its 4,095 character cut-off, `Char_NewBlock`, `Info` |
+| `Char` | `Char_Value`, `Char_F` and its 4,095 character cut-off, `Char_Fmax` up to the largest object and past it, `Char_NewBlock`, `Info` |
 | `Array` | Add, take, insert, replace, remove at either end and in the middle, destruction order, growth and shrink, block operations, `Array_Join`, names, nesting |
 | `Dictionary` | Set, take, replace, remove, scan, keys, names, automatic hashing at 32 keys, `autoDisable`, random operations checked against a shadow table, a hasher where every key collides, switching hashers, destructors that remove other keys |
 | Classes | Virtual calls, `super_`, `isa_`, `OResponds`, the class registry |

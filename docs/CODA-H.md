@@ -57,6 +57,10 @@ Create file 'coda.h' or use option -f or -n to generate headers
 
 Function definitions must start at the beginning of the line, with no leading white space. Only one `OSig` is allowed per line.
 
+A `//|` or `//>` line inside an `#if` or `#elif` that tests `__APPLE__`, `__linux__` or `_WIN32`, or one of these with `!` in front, is written with that check around it. The names must be spelled exactly so. Other conditions are ignored, and the line is written without a check. Do not put such a line in an `#else` branch, or after a nested `#endif`: the check is lost there, and the line reaches every system. Use `#elif` with the system's name, or `#if !__linux__`, instead of `#else`.
+
+If a file can't be written completely, for example because the disk is full, `coda-h` stops with an error and leaves the existing headers as they were.
+
 ## Example
 
 This two-file project defines a class, a virtual function, a public function, a private one and a static helper.

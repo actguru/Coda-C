@@ -1,6 +1,6 @@
 # Coda-C API reference
 
-Reference for Coda-C 4.3. Function declarations below are taken directly from `coda-c.h`. For tutorials see [USAGE.md](USAGE.md).
+Reference for Coda-C 4.4. Function declarations below are taken directly from `coda-c.h`. For tutorials see [USAGE.md](USAGE.md).
 
 - [Conventions](#conventions)
 - [Memory and ownership](#memory-and-ownership)
@@ -84,6 +84,7 @@ Notes:
 ```c
 Char Char_Value(const char *string);
 Char $FORMAT12 Char_F(char *cs,...);
+Char $FORMAT12 Char_Fmax(char *cs,...);
 Char Char_NewBlock(Char self,int count,pointer address);
 Char Array_Join(Array array,char *delimiter);
 ```
@@ -92,8 +93,9 @@ Char Array_Join(Array array,char *delimiter);
 | --- | --- |
 | `Char_Value(s)` | **New** string copying `s`. `NULL` in, `NULL` out. |
 | `Char_F(format,...)` | **New** string built like `printf`. Output over 4,095 characters is cut off. |
+| `Char_Fmax(format,...)` | **New** string like `Char_F`, up to 16,777,214 characters, the longest string an object holds. Output over that is cut off. |
 | `Char_NewBlock(proto,count,address)` | **New** `Char` object of `count` bytes copied from `address`. The bytes are copied as given with no terminator added. `NULL` when `count` is 0 or less. |
-| `Array_Join(array,delimiter)` | **New** string joining the `Char` elements of an array with `delimiter`. Non-string elements are skipped. `""` if there are none, `NULL` for a `NULL` array or when the result would pass the object size limit (16,777,215 bytes with its terminator). |
+| `Array_Join(array,delimiter)` | **New** string joining the `Char` elements of an array with `delimiter`. Non-string elements are skipped. Use it only with plain `Char` objects and `Os` constants, not a `Char` subclass with its own fields (see [LIMITS.md](LIMITS.md#strings)). `""` if there are none, `NULL` for a `NULL` array or when the result would pass the object size limit (16,777,215 bytes with its terminator). |
 | `Os("text")` | A string constant object. Takes a string literal only. Never freed, `countO` is 0, `kindO` is `ConstChar`. |
 
 `ConstChar` is a transparent subclass of `Char`, so every `Char` function accepts an `Os` constant. Do not modify the characters of an `Os` constant.
@@ -157,7 +159,7 @@ Obj Dictionary_subKey(Dictionary self,char *key);
 bool Dictionary_removeKey(Dictionary self,char *key);
 int Dictionary_removeObject(Dictionary self,Obj obj);
 int Dictionary_get_count(Dictionary self);
-Pointer Dictionary_AllKeys(Dictionary self);
+Pointer Dictionary_AllKeysC(Dictionary self);
 Keyword Dictionary_scan(Dictionary dict);
 Keyword Dictionary_next(Keyword element);
 Keyword Dictionary_keywordSub(Dictionary dict,int index);
@@ -173,12 +175,12 @@ Char Dictionary_Diag(Dictionary dict);
 | Function (aliases) | Behavior |
 | --- | --- |
 | `Dictionary_setKey` (`Dict_set`) | Sets `key` to `obj`, copying the key and **retaining** the object. An existing key is replaced and its old value released. A `NULL` object removes the key. |
-| `Dictionary_takeKey` (`Dict_take`) | As `Dict_set` but **takes** your reference. |
+| `Dictionary_takeKey` (`Dict_take`) | As `Dict_set` but **takes** your reference. A `CDictionary` only stores the pointer, so the object stays yours to release. |
 | `Dictionary_subKey` (`Dict_sub`) | The value for `key`, or `NULL`. |
 | `Dictionary_removeKey` | Removes `key` and releases its value. Returns `true` if it was present. |
 | `Dictionary_removeObject` | Removes every key whose value is `obj` (same address). Returns how many. |
 | `Dictionary_get_count` (`Dictionary_count`) | Number of keys. `0` for `NULL`. |
-| `Dictionary_AllKeys` | **New** `Pointer` of the key strings in the order added, or `NULL` when empty. The strings belong to the dictionary. |
+| `Dictionary_AllKeysC` | **New** `NULL`-terminated array of the key strings in the order added, or `NULL` when empty. It is plain memory from `allocC`, so there is no limit on the number of keys: release it with `cleanC` or `freeC`, and count the keys with `Dictionary_count`. The strings belong to the dictionary. |
 | `Dictionary_scan`, `Dictionary_next` | Walk the entries from newest to oldest as `Keyword` pointers. Do not change the dictionary while walking. |
 | `Dictionary_keywordSub(dict,index)` | The `index`th entry in scan order, or `NULL`. Slow for large dictionaries. |
 | `Dictionary_set_name` / `Dictionary_get_name` (`Dictionary_name`) | Optional name used in diagnostics. |
@@ -272,7 +274,7 @@ A signature is identified by the address of its `sig_name` key, so define it in 
 | `CodaClass_Trans()` | Sets `bits` to the transparent value. |
 | `CodaClass_Root()` | Sets `bits` to the root value. For the library's root classes. |
 | `CodaClass_Zerok()` | Allows `newOC(class,0)`. |
-| `SubClassOk()` | Compile-time check that the subclass storage is a multiple of the pointer size. Put one after every subclass. |
+| `SubClassOk()` | Compile-time check that the subclass storage is a multiple of `2*sizeof(void*)`: 16 bytes on 64-bit systems, the alignment `malloc` gives. On 32-bit systems it checks 8, although some, such as gcc on 32-bit x86, need 16. Put one after every subclass that has storage of its own. |
 | `property$_(type,var)` | Getter `Class_var()` and setter `Class_set_var()` for a plain value. |
 | `property$$(type,var)` | Same, for a class that may be subclassed. |
 | `propertyO_(type,var)` | Same for an object field; the setter uses `setO`. |
@@ -363,6 +365,7 @@ Char CMux_Diag(pointer cmux,char *name);
 | Name | Note |
 | --- | --- |
 | `alocC(size)` | Deprecated. Use `allocC`. |
+| `Dictionary_AllKeys(dict)` | Deprecated. Use `Dictionary_AllKeysC`. Returns the keys as a `Pointer` object, released with `freeO` and counted with `Pointer_count`. Aborts above 2,097,151 keys. A plain function since 4.4: `obj_(AllKeys,dict)` no longer works. |
 | `etor_container`, `ekeep_container` | Used by the container classes to release and retain elements. |
 | `DictHash_keyobj`, `DictHash_keydel`, `DictHash_obj4key` | The hash-mode halves of the dictionary functions. Call the `Dictionary_` functions instead. |
 | `Memory_metanext` | Steps through the parts of a subclass object. |

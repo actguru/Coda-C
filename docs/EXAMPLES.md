@@ -1,6 +1,6 @@
 # Examples
 
-The `examples/` folder holds eight small programs, and the `unplug/` folder holds one larger example in four files. Each program ends with a comment showing its expected output. This page says what each one teaches, and shows the output from a real run on 4.3.
+The `examples/` folder holds eight small programs, and the `unplug/` folder holds one larger example in four files. Each program ends with a comment showing its expected output. This page says what each one teaches, and shows the output from a real run on 4.4.
 
 ## Building and running
 
@@ -122,7 +122,7 @@ A folder with four files that load a plugin class, use it, unload it and load it
 
 `plugin_unload()` calls `Class_unregister()` and `Signature_unregister()`. The host calls `dlclose` only when it returns 0. While an object of the plugin's class is alive it returns `CodaUnreg_Busy` (1) and nothing is removed, so the host frees the object and tries again.
 
-It needs Linux with `dlopen`. From the `unplug` folder run `./build.sh`. It compiles `../coda-c.c` into a library, so it works without installing Coda-C. Set `CODA` to the Coda-C source folder if the example is somewhere else. The program prints this, once for each of its two rounds:
+It runs on Linux and macOS. From the `unplug` folder run `sh build.sh`, and `sh build.sh clean` to remove what it built. It compiles `../coda-c.c` into a library, so it works without installing Coda-C. Set `CODA` to the Coda-C source folder if the example is somewhere else. The program prints this, once for each of its two rounds:
 
 ```text
 round 1

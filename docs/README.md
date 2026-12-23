@@ -2,7 +2,7 @@
 
 Coda-C is an object system for C: retain-counted objects, classes with inheritance and virtual calls, and a dynamic `Array` and `Dictionary`, all written in plain C with no preprocessor step. It is a shared library (`libcoda-c`), one header (`coda-c.h`) and a header generator (`coda-h`).
 
-This documentation describes Coda-C 4.3.
+This documentation describes Coda-C 4.4.
 
 ## Where to start
 
@@ -15,6 +15,7 @@ This documentation describes Coda-C 4.3.
 | Know the limits before you rely on it | [LIMITS.md](LIMITS.md) |
 | Run or extend the test suite | [TESTING.md](TESTING.md) |
 | Read working programs | [EXAMPLES.md](EXAMPLES.md) |
+| See how it compares with plain C | [COMPARISON.md](COMPARISON.md) |
 
 ## Thirty-second tour
 
@@ -55,4 +56,6 @@ The ideas behind it:
 
 ## License and credits
 
-Coda-C is written by Stephen M. Jones and released under the GNU Affero General Public License, version 3 or later. See `LICENSE` in the repository root. The PDF guide in the repository (`Coda-C.pdf`) is the author's original documentation.
+Coda-C is written by Stephen M. Jones and released under the GNU Affero General Public License, version 3 or later. See `LICENSE` in the repository root.
+The PDF guide in the repository (`Coda-C.pdf`) is the author's original documentation, written for version 3.0. Where it differs from these pages, follow these pages.
+

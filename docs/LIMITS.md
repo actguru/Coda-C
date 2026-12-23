@@ -1,6 +1,6 @@
 # Limits, behavior to know, and known issues
 
-What Coda-C 4.3 will and will not do, with the numbers that were measured. The [Known issues](#known-issues) section describes the library as of this version and may be out of date after later releases.
+What Coda-C 4.4 will and will not do, with the numbers that were measured. The [Known issues](#known-issues) section describes the library as of this version and may be out of date after later releases.
 
 ## Summary
 
@@ -10,7 +10,10 @@ What Coda-C 4.3 will and will not do, with the numbers that were measured. The [
 | Subclass storage | The parts of a subclass object in front of its root class total under 65,520 bytes, headers included |
 | Retain count | 65,535 at most, then it stays there and the object is never freed |
 | `Char_F` result | 4,095 characters, longer output is cut off |
+| `Char_Fmax` result | 16,777,214 characters, longer output is cut off |
 | `Array` / `Dictionary` size | Not limited by the object size limit |
+| `Dictionary_AllKeysC` | Not limited by the object size limit |
+| `Dictionary_AllKeys` (deprecated) | At most 2,097,151 keys, because the list is one object. It aborts above that |
 | Strings passed as objects | Must be `Char` objects or `Os()` constants |
 | Subclassing containers | `Array`, `CArray`, `Dictionary` and `CDictionary` must not be subclassed |
 | Compiler | gcc or clang with `-std=gnu17` |
@@ -37,7 +40,7 @@ Going the other way is always fine: any `Char` or `Os` constant is a valid `char
 
 ## Object size
 
-An object's storage is limited by the 24-bit `size` field in its header: 16,777,215 bytes. `newO`, `newOC`, the class constructors and `alocO` all abort for anything larger, and `Memory_alocO_max()` returns the limit so a program can check first. Measured on 4.2:
+An object's storage is limited by the 24-bit `size` field in its header: 16,777,215 bytes. `newO`, `newOC`, the class constructors and `alocO` all abort for anything larger, and `Memory_alocO_max()` returns the limit so a program can check first. The size is an `int`, so a larger `size_t` can wrap before the check sees it: 4 GB + 16 becomes 16. Compare a size that comes from outside your program with `Memory_alocO_max()` first. Measured on 4.2:
 
 | Call | Result |
 | --- | --- |
@@ -62,6 +65,12 @@ The retain count is 16 bits. Counting from 1, the 65,534th `keepO` call takes it
 
 If one object may be shared by more than 65,534 owners, give each group its own object or keep your own counter.
 
+## Deep structures
+
+Releasing an object can release others inside it, level by level, one call inside the next. When those calls have used 64 KB of stack, about 200 to 500 levels depending on the compiler and its options, deeper objects wait in an array and are destroyed before the outermost `freeO` returns. A structure of any depth can be freed without running out of stack. Only a destructor that far down can notice the difference: an object it releases may be destroyed a little later.
+
+If `Die_hook` leaves a destructor with `longjmp`, objects that are waiting are destroyed by a later `freeO`. A `freeO` called more than 64 KB further down the stack than the interrupted one may also leave its object for a later call.
+
 ## Errors abort the program
 
 Coda-C reports misuse by aborting, not by returning an error code:
@@ -73,6 +82,7 @@ Coda-C reports misuse by aborting, not by returning an error code:
 | `newO`/`newOC` for an object over the size limit | aborts |
 | `Assert_` failing | aborts |
 | Out of memory in `allocC` | aborts |
+| `Dictionary_AllKeys` on more than 2,097,151 keys | aborts |
 
 These are gentler:
 
@@ -135,6 +145,7 @@ Things to know:
 - Set `Die_hook` back to `NULL` when you are done, or the next error jumps to a stale `jmp_buf`.
 - The hook is one global variable. With threads, give each thread its own recovery point and do not let two threads set it at once.
 - `longjmp` does not run `cleanO` cleanups (next section), so objects created between the `setjmp` and the failure leak.
+- `ToContainer()`, a diagnostic function, does not forget the containers it was printing when the jump leaves it, for example from an abort in a class's own `ToString`. In that thread, those containers then print as `<cycle>`, and once 16 have been left behind everything prints as `?full?`. Only the text is affected, not the containers.
 
 ## When `cleanO` runs
 
@@ -152,9 +163,11 @@ Some systems add `-fexceptions` to their default compiler flags, so the same cod
 
 ## Strings
 
-- `Char_F` formats into a 4,095 character buffer and cuts longer output off without an error. Build long strings with `newOC(Char,n)` and `snprintf`, or join pieces with `Array_Join`.
+- `Char_F` formats into a 4,095 character buffer and cuts longer output off without an error. Use `Char_Fmax` for text that may be longer.
+- `Char_Fmax` cuts output off at 16,777,214 characters, the longest string an object holds, without an error. Output over 4,095 characters is formatted twice, so the arguments must not change in between. If `vsnprintf` reports an error, such as a wide character it cannot convert or more than 2 GB of output, you get at most 4,095 characters of what it wrote, which can be an empty string.
+- `Msg_`, `Log_`, `Quit_` and `Die_` build their message with `Char_F`, so it is cut off at 4,095 characters.
 - `Char_NewBlock` copies exactly the bytes you give it and does not add a terminator.
-- `Array_Join` considers only `Char` elements and silently skips the rest.
+- `Array_Join` considers only `Char` elements and silently skips the rest. Use it only with plain `Char` objects and `Os()` constants. A `Char` subclass with its own fields is not skipped, and its fields are read as text.
 
 ## Threads
 
@@ -166,6 +179,8 @@ The class, signature and version registries have an optional lock hook, `Coda_C_
 
 Classes in a shared library loaded with `dlopen` register themselves and work like any other class (see [OBJECT_MODEL.md](OBJECT_MODEL.md#loading-classes-from-a-plugin)). Do not `dlclose` a library that defined a class or signature until it has called `Class_unregister()` and `Signature_unregister()` (see [Unloading a plugin](OBJECT_MODEL.md#unloading-a-plugin)). The registries keep pointers into it, and the next use crashes. Free all objects of such a class first, and keep the library loaded until the process ends. `Class_instanceCount(&Isa_Name)` tells you whether any objects of a class are still alive, including objects of its subclasses. A count of zero is necessary before an unload, but not enough, because the registries still point into the library. Neither `Class_unregister()` nor `Signature_unregister()` can see methods that a plugin added to classes it did not define, for example a method added to a host class with `codac_sig()` or `method$()`. Those method tables keep pointers into the plugin, and the first call after `dlclose` crashes. The plugin must track every such method itself and remove each one before it is unloaded, with `codac_sig(Class_Host,sig,0)`, while that class is quiet. Also check the result of each `Signature_unregister()` call: `CodaUnreg_Busy` means a class still implements the signature, and the plugin must not be unloaded yet.
 
+Give every class a name that no other plugin or host class uses, for example by starting it with the plugin's name. The registry holds one class for each name, so when two plugins both define `Widget`, the one loaded last replaces the first without a message. Looking up `Widget` by name then finds only the last one. `Class_unregister()` on the first returns `CodaUnreg_NotFound` even while its objects are alive, so that result does not mean the first plugin is safe to unload. `Signature_unregister()` does not check the first class either, and can return `CodaUnreg_OK` while that class still implements the signature. Keep the first plugin loaded until the process ends. Loading both with `RTLD_GLOBAL` can be worse: on Linux the second plugin can end up using the first one's class record, and method calls then abort with "does not respond to". `RTLD_LOCAL` avoids that, but not the clash in the registry.
+
 A class must be quiet while methods are added to it: no other thread may be calling methods on objects of that class, or creating them, at the same time. Method calls read the class's method table without a lock, and adding a method can rebuild the table and free the old one, so a call running on another thread can read freed memory. `Coda_C_Locker` does not prevent this. It matters when a plugin loaded at run time adds methods to a class that is already in use, such as a host class; a plugin that only defines new classes of its own is safe to load while the program runs, because nothing calls those classes yet.
 
 ## Dictionary hashing has no seed
@@ -174,13 +189,13 @@ The built-in hash (FNV-1a with a final mix) has no per-process seed, so it is th
 
 ## Iteration order
 
-`Dictionary_AllKeys` returns keys in the order they were added. `Dictionary_scan` and `Dictionary_next` walk newest to oldest. Hash mode does not change either order. Do not add or remove keys while walking.
+`Dictionary_AllKeysC` returns keys in the order they were added. `Dictionary_scan` and `Dictionary_next` walk newest to oldest. Hash mode does not change either order. Do not add or remove keys while walking.
 
 ## Building
 
 - Compilers: gcc or clang with `-std=gnu17`. The header uses statement expressions, `$` in identifiers and zero-length arrays.
 - Linking: from 3.7 the shared library links the math library itself, so `-lcoda-c` is enough. Version 3.6 and earlier need `-lm` after `-lcoda-c` (see [USAGE.md](USAGE.md#1-build-and-install)).
-- Windows is not officially supported, and the Makefile notes install problems there.
+- Windows support is experimental: compile `coda-c.c` into your program with MinGW-w64 gcc or clang (see [USAGE.md](USAGE.md#1-build-and-install)). It has been tested under Wine on 64-bit only, not on a Windows PC. Microsoft's `cl` compiler, `make install` and `make test` are not supported there.
 
 ## Naming
 
@@ -188,10 +203,13 @@ Class functions use the name `Class_function`, so class and function names share
 
 ## Known issues
 
-As of version 3.7. These were found by running the library under AddressSanitizer and UBSan and by reading the source.
+As of version 4.4. These were found by running the library under AddressSanitizer and UBSan and by reading the source.
 
 | Issue | Effect | Workaround |
 | --- | --- | --- |
-| Subclass storage not a multiple of 8 bytes | A subclass whose own storage is, for example, a `short` puts the next object header at a misaligned address. UBSan reports it, and stricter CPUs may fault. | Add `SubClassOk();` after every subclass, which turns the mistake into a compile error. Pad the storage to a multiple of 8 bytes. |
+| Subclass storage not a multiple of 16 bytes | The parts of the object behind it are not aligned the way `malloc` would align them. With a multiple of 8 this matters only for a base class with a field that needs 16, such as `long double` or a SIMD vector, which can crash on any CPU. With other sizes, for example a `short`, the next object header is misaligned too: many CPUs allow that, stricter ones may fault, and UBSan reports it. | Add `SubClassOk();` after every subclass that has storage of its own, which turns the mistake into a compile error. Pad the storage to a multiple of 16 bytes. On 32-bit systems the check is for 8 bytes, although some, such as gcc on 32-bit x86, need 16. |
 | Retain count saturates silently | See [Retain counts](#retain-counts). | Keep sharing under 65,535. |
-| `coda-h` copies source lines into fixed buffers | A very long source line can overflow a buffer or abort the generator. | Keep source lines under 255 characters in the files `coda-h` reads. |
+| `coda-h` reads C line by line, not with a full parser | Some valid definitions get no prototype, without a message: a function whose arguments go on to the next line after a `(`, after a comment, or before a line that starts with a comma, and a function that returns a function pointer. For `int a=1, b=2;` only `a` is declared. | Put the arguments on one line, or end each unfinished line with a comma. Declare one variable per line. A missing prototype shows up as a compile warning or error. |
+| `coda-h` loses the platform check of some `//\|` lines | After a nested `#endif`, or in an `#else` branch, the line is declared on every system. | See [CODA-H.md](CODA-H.md#what-it-picks-up). |
+| `coda-h` and long or function pointer arguments of `OSig$` | An argument list over about 245 characters is cut off without a message. An argument such as `void (*cb)(int)` is reported as malformed, and the signature is skipped. | Use a `typedef` for the function pointer type. Keep the list short. |
+| `coda-h` copies source lines into fixed buffers | A very long source line, or a function parameter over 511 characters, can abort the generator. | Keep source lines under 255 characters in the files `coda-h` reads. |

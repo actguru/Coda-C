@@ -26,7 +26,7 @@ sudo make install         # installs under /usr (change with PREFIX=/usr/local)
 sudo ldconfig             # Linux only: refresh the library cache
 ```
 
-`make install` copies the library, `coda-c.h`, `coda-h` and the `coda-h` man page. Use `DESTDIR=/some/dir` to stage an install without touching the system.
+`make install` copies the library, `coda-c.h`, `coda-h` and the `coda-h` man page. The man pages for the library functions are separate: `sudo make install-man` adds them, for example `man 3coda-c Array_Join`. Give it the same `PREFIX`. `make uninstall` removes both. Use `DESTDIR=/some/dir` to stage an install without touching the system.
 
 Compile your own programs like this:
 
@@ -42,7 +42,13 @@ You can also skip installation and compile the library source straight into your
 cc -std=gnu17 -I/path/to/coda-c prog.c /path/to/coda-c/coda-c.c -lm -o prog
 ```
 
-Windows is not officially supported.
+Windows support is experimental. There is nothing to install: put `coda-c.c` and `coda-c.h` next to your program and compile them together with MinGW-w64 gcc or clang:
+
+```sh
+gcc -std=gnu17 prog.c coda-c.c -o prog.exe
+```
+
+Microsoft's `cl` compiler does not have the GNU C extensions Coda-C needs. `make install` and `make test` are for macOS and Linux.
 
 ## 2. A first program
 
@@ -130,6 +136,7 @@ Char_Value(NULL) is NULL
 | --- | --- |
 | A copy of a C string | `Char_Value("text")` |
 | A formatted string | `Char_F("%s #%d",name,n)` (4,095 characters at most) |
+| A long formatted string | `Char_Fmax("%s",text)` (16,777,214 characters at most) |
 | A zeroed buffer of n bytes | `newOC(Char,n)` |
 | A constant that is never freed | `Os("text")`, which takes a string literal only |
 
@@ -232,8 +239,9 @@ int main() {
 	printf("%s\n",text);
 
 	printf("keys, insertion order:");
-	cleanO Pointer keys=Dictionary_AllKeys(d);
-	for(int j=0;j<Pointer_count(keys);++j) printf(" %s",(char *)((Pointer)keys)[j]);
+	cleanC Pointer keys=Dictionary_AllKeysC(d);
+	int nkeys=Dictionary_count(d);
+	for(int j=0;j<nkeys;++j) printf(" %s",(char *)keys[j]);
 	printf("\nscan, newest first:  ");
 	for(Keyword k=Dictionary_scan(d);k;k=Dictionary_next(k)) printf(" %s",k->word);
 	printf("\n");
@@ -266,7 +274,7 @@ big: count=1000 key_30=900 key_999=998001
 
 - `Dict_set` replaces an existing key's value, and setting a key to `NULL` removes it.
 - `Dict_sub` returns `NULL` for a missing key.
-- `Dictionary_AllKeys` returns a new `Pointer` object of the key strings, in the order they were added, or `NULL` for an empty dictionary. The key strings belong to the dictionary.
+- `Dictionary_AllKeysC` returns a new array of the key strings, in the order they were added and ending with a `NULL`, or `NULL` for an empty dictionary. The array is plain memory, not an object: declare it with `cleanC`, or release it with `freeC`. `Dictionary_count` gives the number of keys. The key strings belong to the dictionary. `Dictionary_AllKeys`, which returns an object, is deprecated.
 - `Dictionary_scan` and `Dictionary_next` walk the entries from the newest to the oldest. Do not add or remove keys while you walk.
 - A dictionary is a linked list until it reaches 32 keys, then it builds a hash index on its own. Lookups stay fast with no action from you. See [`Dictionary_autoDisable`](API.md#dictionary-cdictionary-and-keyword) to turn this off.
 
@@ -274,7 +282,7 @@ big: count=1000 key_30=900 key_999=998001
 
 Every object has a retain count, and it starts at 1. Three rules cover everything:
 
-1. **Whoever creates an object owns that reference.** `newO`, `Char_Value`, `Char_F`, `Array_Join`, `Dictionary_AllKeys`, `ToContainer` and the other constructors all hand you a new reference.
+1. **Whoever creates an object owns that reference.** `newO`, `Char_Value`, `Char_F`, `Char_Fmax`, `Array_Join`, `ToContainer` and the other constructors all hand you a new reference.
 2. **Containers retain what you add and set, and release what they remove.** The `take` variants (`Array_take`, `Dict_take`) take over your reference instead, so a freshly created object goes in with no extra release.
 3. **Release what you own exactly once**, with `freeO(obj)` or by declaring the variable `cleanO`.
 
@@ -428,7 +436,7 @@ method$(Char,describe) { return Char_F("%s has %.2f",_ owner,_ balance); }
 #undef class
 
 // ---- Savings: a subclass that adds a field and extends describe ----
-struct Savings_ { double rate; };
+struct Savings_ { double rate,unused; };      // padded to 16 bytes for SubClassOk()
 
 #define class Savings
 CodaClassZerosC();
@@ -480,7 +488,7 @@ Properties generate getters and setters:
 
 Use the `$` forms (`property$$`, `propertyO$`) for any class that other classes will extend. They locate the right part of a subclass object before touching the field.
 
-Add `SubClassOk();` at the end of every subclass. It is a compile-time check that the subclass storage is a multiple of the pointer size, which keeps object headers aligned.
+Add `SubClassOk();` at the end of every subclass that has storage of its own. It is a compile-time check that the storage is a multiple of `2*sizeof(void*)`, the alignment `malloc` gives on a 64-bit system (16 bytes), which keeps every part of the object aligned for any standard type. On 32-bit systems it checks for 8, although some, such as gcc on 32-bit x86, need 16. If it fails, add an unused field to the storage struct. Many CPUs allow misaligned access, and there a subclass of another size works without the check.
 
 ## 9. Virtual calls and subclasses
 

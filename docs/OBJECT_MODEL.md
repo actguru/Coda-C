@@ -2,7 +2,7 @@
 
 How Coda-C objects, classes and virtual calls work underneath. You do not need this to use the library, but it explains the rules in [USAGE.md](USAGE.md) and helps when you debug or contribute.
 
-This page describes the implementation of Coda-C 4.3 on a 64-bit system. Treat the layout as an implementation detail that can change between versions. Code that only uses the functions in [API.md](API.md) is not affected.
+This page describes the implementation of Coda-C 4.4 on a 64-bit system. Treat the layout as an implementation detail that can change between versions. Code that only uses the functions in [API.md](API.md) is not affected.
 
 ## Objects and their header
 
@@ -86,7 +86,7 @@ A subclass object is a single allocation holding one part for each class in its 
 - The pointer from `newO(Savings)` points at the most derived part. This is the object's *normal address*.
 - `superO(obj)` steps to the next part. `spindleO(obj,&Isa_Account)` finds the part for a given class. `normalO(obj)` goes back to the normal address.
 - A virtual function implemented by `Account` receives the `Account` part as its `self`, even when you called it on a `Savings`. That is why code in a base class that will be subclassed must reach its fields through `self$`, which the `$` property macros do.
-- Each header is 16 bytes, so the storage of every part except the last (the root class's) must be a multiple of 8 bytes for the header after it to stay aligned. `SubClassOk()` checks this at compile time for the subclass it follows. A base class can have any size, since nothing follows it, which is why the `xyzperson.c` example can use a one-byte base.
+- Each header is 16 bytes, so the storage of every part except the last (the root class's) must be a multiple of 16 bytes, the alignment `malloc` gives, for the parts after it to be aligned for any type. `SubClassOk()` checks this at compile time for the subclass it follows (on 32-bit systems it checks 8). The library does not add padding itself. A base class can have any size, since nothing follows it, which is why the `xyzperson.c` example can use a one-byte base.
 
 ### Classes that must not be subclassed
 
@@ -128,7 +128,7 @@ CodaClassDef(Base,struct Base_,Root);          // Base is incomplete here: Sub n
 void Base_set_a(Base self,int v);
 int  Base_get_a(Base self);
 
-struct Sub_ { huge n; };
+struct Sub_ { huge n,unused; };                // padded to 16 bytes for SubClassOk()
 #define class Sub
 CodaClassZerosC();
 CodaClass(Sub,struct Sub_,Base);
@@ -156,8 +156,8 @@ LD_LIBRARY_PATH=v2 ./subapp
 Output:
 
 ```text
-val=108 a=7 basePart=4 bytes subPart=8 bytes
-val=108 a=7 basePart=208 bytes subPart=8 bytes
+val=108 a=7 basePart=4 bytes subPart=16 bytes
+val=108 a=7 basePart=208 bytes subPart=16 bytes
 ```
 
 The rules for this to hold:
@@ -201,7 +201,7 @@ extern ConstChar sig_val;
 typedef Char OSig$(describe);              // a NEW signature, defined by the plugin
 CodaClassDef(Base,struct Base_,Root);      // Base is incomplete here: the plugin never touches its fields
 
-struct Plugin_ { huge n; };
+struct Plugin_ { huge n,unused; };         // padded to 16 bytes for SubClassOk()
 #define class Plugin
 CodaClassZerosC();
 CodaClass(Plugin,struct Plugin_,Base);
@@ -221,7 +221,7 @@ extern ConstChar sig_val;
 CodaClassDef(Base,struct Base_,Root);
 void Base_set_a(Base self,int v);
 
-static int classes(void) { cleanO Pointer k=Dictionary_AllKeys(Class_dictionary_unlocked()); return Pointer_count(k); }
+static int classes(void) { return Dictionary_count(Class_dictionary_unlocked()); }
 
 int main(int argc,char **argv) {
 	int do_close=(argc>1); setvbuf(stdout,0,_IOLBF,0);
@@ -337,7 +337,7 @@ int main(void) {
 		if (why) return 1;
 		printf("  after unload: Plugin registered=%d, signature describe=%d\n",registered(),Signature_fromString("describe")!=0);
 		dlclose(h);
-		printf("  dlclose done, registries still fine: %d classes\n",({ cleanO Pointer k=Dictionary_AllKeys(Class_dictionary_unlocked()); Pointer_count(k); }));
+		printf("  dlclose done, registries still fine: %d classes\n",Dictionary_count(Class_dictionary_unlocked()));
 		}
 	printf("done\n");
 	return 0;

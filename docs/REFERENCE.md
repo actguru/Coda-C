@@ -1,6 +1,6 @@
 # Coda-C function reference
 
-Generated from `coda-c.h` 4.3 and the entries in `entries.txt` by `mangen.py`. Do not edit by hand.
+Generated from `coda-c.h` 4.4 and the entries in `entries.txt` by `mangen.py`. Do not edit by hand.
 
 ## Array
 
@@ -283,6 +283,8 @@ Creates a new string by copying the `Char` elements of `array` in order, with `d
 
 Elements that are not `Char` objects are skipped and add no delimiter. String constants made with `Os()` count as `Char`. A `NULL` `delimiter` is the same as an empty string.
 
+Use it only with plain `Char` objects and `Os()` constants. A `Char` subclass with its own fields is not skipped, and its fields are read as text.
+
 **Returns.** A new `Char` that the caller must release with `freeO()`. An array with no `Char` elements gives an empty string, and a `NULL` `array` gives `NULL`. `NULL` is also returned, and nothing is allocated, when the result would be longer than the object size limit, `Memory_alocO_max()` (16,777,215 bytes with its terminator).
 
 ```c
@@ -499,7 +501,7 @@ Char Char_F(char *cs, ...);
 
 `Char_F()` builds a new string from `cs` and the arguments that follow it, in the manner of `printf()`. The compiler checks the arguments against the format.
 
-The result is limited to 4,095 characters. Longer output is cut off.
+The result is limited to 4,095 characters. Longer output is cut off. Use `Char_Fmax()` for text that may be longer.
 
 **Returns.** A new string. The caller must release it with `freeO()`.
 
@@ -508,7 +510,35 @@ cleanO Char s=Char_F("%s is %d",cs_length("coda")?"coda":"",4);
 printf("%s\n",s);
 ```
 
-See also: [`Char_Value`](#char_value), [`Os`](#os), [`Msg_`](#msg_-log_)
+See also: [`Char_Fmax`](#char_fmax), [`Char_Value`](#char_value), [`Os`](#os), [`Msg_`](#msg_-log_)
+
+### `Char_Fmax`
+
+Create a long string with printf formatting.
+
+```c
+Char Char_Fmax(char *cs, ...);
+```
+
+`Char_Fmax()` builds a new string from `cs` and the arguments that follow it, like `Char_F()`, but without the limit of 4,095 characters. The compiler checks the arguments against the format.
+
+The result is limited to 16,777,214 characters, the longest string that fits in an object. Longer output is cut off.
+
+**Returns.** A new string. The caller must release it with `freeO()`.
+
+**Errors.** If `vsnprintf()` reports an error, such as a wide character it cannot convert, the result is at most 4,095 characters of what it wrote, and it can be an empty string.
+
+**Notes.** Output over 4,095 characters is formatted twice, so the arguments must not change while the call runs.
+
+```c
+cleanC char *text=allocC(6000);
+memset(text,'a',5999);
+cleanO Char cut=Char_F("%s",text);
+cleanO Char all=Char_Fmax("%s",text);
+printf("%d %d\n",cs_length(cut),cs_length(all));
+```
+
+See also: [`Char_F`](#char_f), [`Char_Value`](#char_value), [`Array_Join`](#array_join), [`Memory_alocO`](#memory_aloco-aloco-memory_aloco_max)
 
 ### `ToContainer`
 
@@ -567,9 +597,10 @@ CodaClass(Animal,char,Root);
 method$(void,greet,char* name) { printf("Hello, %s\n",name); }
 #undef class
 
+struct Dog_ { huge unused[2]; };
 #define class Dog
 CodaClassZerosC();
-CodaClass(Dog,huge,Animal);
+CodaClass(Dog,struct Dog_,Animal);
 method$(void,greet,char* name) { super_(greet,self,name); printf("Woof\n"); }
 SubClassOk();
 #undef class
@@ -606,9 +637,10 @@ It tests the class an object was created with. It does not look at which virtual
 CodaClassZerosC();
 CodaClass(Animal,char,Root);
 #undef class
+struct Dog_ { huge unused[2]; };
 #define class Dog
 CodaClassZerosC();
-CodaClass(Dog,huge,Animal);
+CodaClass(Dog,struct Dog_,Animal);
 SubClassOk();
 #undef class
 int main(void) {
@@ -628,11 +660,15 @@ Check at compile time that a subclass is laid out correctly.
 SubClassOk();
 ```
 
-`SubClassOk()` is written once at the end of a subclass definition, after its `CodaClass()` line and before #undef class. It is a static assertion that the storage of the subclass is a multiple of the size of a pointer, 8 bytes on a 64-bit system. Each part of an object has a 16 byte header, and the next header stays aligned only when the part in front of it has a size that is a multiple of 8.
+`SubClassOk()` is written once at the end of a subclass definition, after its `CodaClass()` line and before #undef class. It is a static assertion that the storage of the subclass is a multiple of 2*sizeof(void *), 16 bytes on a 64-bit system, which is the alignment that `malloc()` gives there. Each part of an object has a 16 byte header, and the next part starts right behind the one in front of it. When every subclass passes the check, every part is aligned as if `malloc()` had returned it, so it can hold any standard type.
 
-A class that is only a base, with no subclass of its own in front of it, may have any storage size, so `SubClassOk()` is not needed there.
+The check is optional. Many CPUs allow misaligned access, and a subclass of another size works there without it. Stricter ones may fault, and so may a base class with a field that needs 16 bytes, such as a SIMD vector, on any CPU.
 
-**Errors.** The compile fails with the message "subclass object wrong size?" if the storage size is not a multiple of 8. Choose a storage type of the right size, such as `huge`, a pointer, or a struct padded to a multiple of 8.
+On a 32-bit system the check is for 8 bytes. That is what `malloc()` gives on most of them, but some, such as gcc on 32-bit x86, use 16. There, pad to 16 yourself if a class has a field that needs it.
+
+A class that is only a base, with no subclass of its own in front of it, may have any storage size, so `SubClassOk()` is not needed there. Do not use it in a transparent subclass: that has no storage of its own to check.
+
+**Errors.** The compile fails with the message "subclass storage is not a multiple of malloc's alignment, pad it" if the storage size is wrong. Add an unused field to the storage struct to bring it to a multiple of 16 bytes. Before this check was tightened, a multiple of 8 passed, so a subclass that holds a single pointer, `huge` or double now needs padding.
 
 **Notes.** Array, CArray, Dictionary and CDictionary must not be subclassed, transparently or with storage. A transparent subclass replaces the class record that holds their element hooks, so its elements are not retained and the container keeps dangling pointers. A subclass with storage puts its own part in front of the container's, so the container functions are handed the wrong part. Wrap the container in a class of your own instead.
 
@@ -642,9 +678,10 @@ A class that is only a base, with no subclass of its own in front of it, may hav
 CodaClassZerosC();
 CodaClass(Base,char,Root);   // a base class may have any size
 #undef class
+struct Sub_ { huge n,unused; };         // padded to 16 bytes, so the check passes
 #define class Sub
 CodaClassZerosC();
-CodaClass(Sub,huge,Base);    // 8 bytes, so the check passes
+CodaClass(Sub,struct Sub_,Base);
 SubClassOk();
 #undef class
 int main(void) {
@@ -678,9 +715,10 @@ CodaClassZerosC();
 CodaClass(Animal,char,Root);
 method$(void,greet,char* name) { printf("Hello, %s\n",name); }
 #undef class
+struct Dog_ { huge unused[2]; };
 #define class Dog
 CodaClassZerosC();
-CodaClass(Dog,huge,Animal);
+CodaClass(Dog,struct Dog_,Animal);
 method$(void,greet,char* name) { printf("super: %d\n",OHasSuper(self,greet)!=0); }
 SubClassOk();
 #undef class
@@ -753,6 +791,8 @@ void Dict_take(Dictionary self, char *key, Obj obj);
 ```
 
 As `Dictionary_setKey()`, but the dictionary takes over the caller's reference to `obj`, so the caller must not release it. It is the usual way to store a newly created object. `Dict_take()` is a macro for `Dictionary_takeKey()`.
+
+A `CDictionary` never retains or releases its values. It only stores the pointer, which need not be an object, and the caller still has to release the object.
 
 ```c
 cleanO Dictionary d=newO(Dictionary);
@@ -851,17 +891,48 @@ printf("%d %d\n",Dictionary_count(d),Dictionary_count(NULL));
 
 See also: [`Dictionary_setKey`](#dictionary_setkey-dict_set)
 
+### `Dictionary_AllKeysC`
+
+List the keys of a dictionary, in plain memory.
+
+```c
+Pointer Dictionary_AllKeysC(Dictionary self);
+```
+
+Returns the keys of `self` as an array of string pointers, in the order they were added, followed by a `NULL` pointer. The array is plain memory from `allocC()`, not an object, so the object size limit does not apply and it can list a dictionary of any size. The caller owns the array. Declare the variable with cleanC, or release it with `freeC()`. The strings belong to the dictionary: do not free them. They are valid until the key is removed or the dictionary changes.
+
+**Returns.** A new array, or `NULL` if the dictionary is empty or `self` is `NULL`. `Dictionary_count()` gives the number of keys. If you add or remove keys while using the array, read the count first, so that it still matches the array.
+
+**Errors.** The program aborts if the memory cannot be allocated, so `NULL` always means that there are no keys.
+
+**Notes.** Do not pass the array to `freeO()`, cleanO or `Pointer_count()`, which need an object.
+
+```c
+cleanO Dictionary d=newO(Dictionary);
+Dictionary_setKey(d,"first",Os("1"));
+Dictionary_setKey(d,"second",Os("2"));
+cleanC Pointer keys=Dictionary_AllKeysC(d);
+int nel=Dictionary_count(d);
+for(int j=0;j<nel;++j) printf("%s\n",(char *)keys[j]);
+```
+
+See also: [`cleanC`](#cleanc-clean_c), [`freeC`](#freec), [`Dictionary_get_count`](#dictionary_get_count-dictionary_count), [`Dictionary_scan`](#dictionary_scan)
+
 ### `Dictionary_AllKeys`
 
-List the keys of a dictionary.
+Deprecated, use Dictionary_AllKeysC.
 
 ```c
 Pointer Dictionary_AllKeys(Dictionary self);
 ```
 
-Returns the keys of `self` as an array of string pointers, in the order they were added. The strings belong to the dictionary and are valid until the key is removed or the dictionary changes.
+Deprecated. Use `Dictionary_AllKeysC()`, which has no limit on the number of keys. To change a call, replace cleanO with cleanC (or `freeO()` with `freeC()`) and `Pointer_count()` on the list with `Dictionary_count()` on the dictionary. Returns the keys of `self` as an array of string pointers, in the order they were added. The strings belong to the dictionary and are valid until the key is removed or the dictionary changes.
 
 **Returns.** A new `Pointer` that the caller must release with `freeO()`, or `NULL` if the dictionary is empty.
+
+**Errors.** The list is one object, so it holds at most Memory_alocO_max()/sizeof(void *) keys: 2,097,151 on a 64-bit system. The program aborts if the dictionary has more.
+
+**Notes.** AllKeys is no longer a virtual function: since 4.4, obj_(AllKeys,dict) and sig_AllKeys do not exist.
 
 ```c
 cleanO Dictionary d=newO(Dictionary);
@@ -872,7 +943,7 @@ char **k=(char **)keys;
 printf("%s %s\n",k[0],k[1]);
 ```
 
-See also: [`Dictionary_scan`](#dictionary_scan), [`Dictionary_get_count`](#dictionary_get_count-dictionary_count)
+See also: [`Dictionary_AllKeysC`](#dictionary_allkeysc), [`Dictionary_scan`](#dictionary_scan), [`Dictionary_get_count`](#dictionary_get_count-dictionary_count)
 
 ### `Dictionary_scan`
 
@@ -895,7 +966,7 @@ for(Keyword k=Dictionary_scan(d);k;k=Dictionary_next(k))
 printf("\n");
 ```
 
-See also: [`Dictionary_next`](#dictionary_next), [`Dictionary_keywordSub`](#dictionary_keywordsub), [`Dictionary_AllKeys`](#dictionary_allkeys)
+See also: [`Dictionary_next`](#dictionary_next), [`Dictionary_keywordSub`](#dictionary_keywordsub), [`Dictionary_AllKeysC`](#dictionary_allkeysc)
 
 ### `Dictionary_next`
 
@@ -1097,7 +1168,7 @@ The result is a raw pointer into the dictionary. It can be used to read the cont
 
 **Returns.** A Keyword pointer.
 
-See also: [`Dictionary_scan`](#dictionary_scan), [`Dictionary_next`](#dictionary_next), [`Dictionary_AllKeys`](#dictionary_allkeys)
+See also: [`Dictionary_scan`](#dictionary_scan), [`Dictionary_next`](#dictionary_next), [`Dictionary_AllKeysC`](#dictionary_allkeysc)
 
 ## Keyword
 
@@ -1196,6 +1267,8 @@ For larger blocks, or memory that need not be an object, use `allocC()`.
 **Returns.** The new object. The caller must release it with `freeO()`.
 
 **Errors.** The program aborts with a message if `size` is negative or larger than `Memory_alocO_max()`, or if memory cannot be allocated.
+
+The size is an int. A larger value such as a size_t can wrap to a small one before the check, so compare a size that comes from outside the program with `Memory_alocO_max()` first.
 
 ```c
 Obj o=alocO(5);
@@ -1329,6 +1402,8 @@ Both are macros that call `Memory_newO()` with the class object.
 **Returns.** The new object. The caller must release it with `freeO()`, or declare it with cleanO.
 
 **Errors.** The program aborts with a message if the object would be larger than `Memory_alocO_max()` bytes or if memory cannot be allocated.
+
+The count is an int. A larger value such as a size_t can wrap to a small one before the check, so check a count that comes from outside the program against `Memory_alocO_max()` first.
 
 ```c
 cleanO Array list=newO(Array);
@@ -1551,9 +1626,10 @@ An object of a subclass is made of one part for each class in its chain, each wi
 CodaClassZerosC();
 CodaClass(Animal,char,Root);
 #undef class
+struct Dog_ { huge unused[2]; };
 #define class Dog
 CodaClassZerosC();
-CodaClass(Dog,huge,Animal);
+CodaClass(Dog,struct Dog_,Animal);
 SubClassOk();
 #undef class
 int main(void) {
@@ -1852,6 +1928,8 @@ int Class_unregister(CodaCLASS *clas);
 
 It refuses and changes nothing when the class cannot go yet. It returns CodaUnreg_Busy (1) if `Class_instanceCount()` is above zero, which includes objects of subclasses, CodaUnreg_Subclassed (2) if a registered class derives from it, and CodaUnreg_NotFound (3) if `clas` is `NULL` or is not the class registered under its name.
 
+The registry holds one class for each name. If two libraries define a class with the same name, the one loaded last replaces the first. The call then returns CodaUnreg_NotFound for the first class, even while objects of it are alive, and its library must stay loaded. Give each class a name that no other library uses.
+
 The call uses Coda_C_Locker. It cannot stop another thread from creating an object of the class while it runs, so make sure no thread is using the class. Signatures are not removed, because the library cannot tell which ones the class defined. Remove each signature that the library defined with `Signature_unregister()`. Version strings that the library registered with `Version_register()` point into it too: remove each with Dict_set(Version_dictionary_unlocked(),key,0).
 
 Methods that the library added to classes it did not define, such as a host class, are not seen by `Class_unregister()` or `Signature_unregister()`. The library must track each of them itself and remove it before it is unloaded, with codac_sig(Class_Host,sig,0), while that class is quiet.
@@ -1866,9 +1944,10 @@ CodaClassZerosC();
 CodaClass(Animal,huge,Root);
 method$(int,ping) { return 7; (void)self; }
 #undef class
+struct Cat_ { huge unused[2]; };
 #define class Cat
 CodaClassZerosC();
-CodaClass(Cat,huge,Animal);
+CodaClass(Cat,struct Cat_,Animal);
 SubClassOk();
 #undef class
 int main(void) {
@@ -1894,7 +1973,7 @@ int Signature_unregister(char *name);
 
 `Signature_unregister()` removes the signature named `name` from `Signature_dictionary_unlocked()`. A plugin calls it for each signature that it defined, after `Class_unregister()`, so that its library can be unloaded. Never call it for a signature that another library defined.
 
-It refuses and changes nothing if any registered class still has a function for the signature, so a signature that a class from another library implements, such as get_count, stays. It uses Coda_C_Locker.
+It refuses and changes nothing if any registered class still has a function for the signature, so a signature that a class from another library implements, such as get_count, stays. It uses Coda_C_Locker. A class that was replaced in the registry by another with the same name is not checked.
 
 **Returns.** 0 if the signature was removed, CodaUnreg_NotFound (3) if there is no such signature, CodaUnreg_Busy (1) if a registered class still implements it.
 
