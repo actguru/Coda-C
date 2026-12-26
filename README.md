@@ -1,6 +1,6 @@
 # Coda-C
 Object Oriented Programming in C
-
+[![tests](https://github.com/actguru/Coda-C/actions/workflows/test.yml/badge.svg)](https://github.com/actguru/Coda-C/actions/workflows/test.yml)
 ## ⭐️ The Coda-C Library ⭐️
 
 This library provides the tools to write OOP directly in C, without any pre-processing.
