@@ -12,3 +12,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: make -C test check
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and run one test
+        run: |
+          gcc -std=gnu17 -O1 -Wall test/test_lto.c coda-c.c -o test_win.exe -lm
+          ./test_win.exe
+      - name: Build coda-h
+        run: gcc -std=gnu17 -O1 -Wall coda-h.c coda-c.c -o coda-h.exe -lm
+      - name: Build and run the examples
+        run: |
+          for e in aperson containers jsonout shapes xyzperson; do
+            gcc -std=gnu17 -O1 -Wall -I. examples/$e.c coda-c.c -o $e.exe -lm
+            ./$e.exe
+          done
