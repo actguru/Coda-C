@@ -65,6 +65,6 @@ NewBlock(), addObject(), removeLast(), removeObject(), removeAll(), set_name(), 
 FromString(), setKey(), subKey(), removeKey(), 
 
 === Coda-C Registered Versions
-Coda-C: 4.4, www.coda-c.com, Copyright (c) 2026  Stephen M. Jones, Affero GPL 3.
+Coda-C: 4.5, www.coda-c.com, Copyright (c) 2026  Stephen M. Jones, Affero GPL 3.
 
 */
