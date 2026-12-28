@@ -13,21 +13,30 @@ jobs:
       - uses: actions/checkout@v7
       - run: make -C test check
   windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { msystem: UCRT64, cc: gcc }
+          - { msystem: CLANG64, cc: clang }
     runs-on: windows-latest
     defaults:
       run:
-        shell: bash
+        shell: msys2 {0}
     steps:
+      - run: git config --global core.autocrlf false
+        shell: bash
       - uses: actions/checkout@v7
-      - name: Build and run one test
-        run: |
-          gcc -std=gnu17 -O1 -Wall test/test_lto.c coda-c.c -o test_win.exe -lm
-          ./test_win.exe
-      - name: Build coda-h
-        run: gcc -std=gnu17 -O1 -Wall coda-h.c coda-c.c -o coda-h.exe -lm
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.msystem }}
+          install: make
+          pacboy: ${{ matrix.cc }}:p
+      - run: make -C test check CC=${{ matrix.cc }}
       - name: Build and run the examples
         run: |
-          for e in aperson containers jsonout shapes xyzperson; do
-            gcc -std=gnu17 -O1 -Wall -I. examples/$e.c coda-c.c -o $e.exe -lm
-            ./$e.exe
+          for e in aperson codainfo containers jsonout shapes sortlines wordcount xyzperson; do
+            echo "== $e"
+            ${{ matrix.cc }} -std=gnu17 -O1 -Wall -I. examples/$e.c coda-c.c -o $e.exe -lm
+            printf 'one two one\nthree\n' | ./$e.exe
           done
