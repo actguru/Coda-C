@@ -6,10 +6,15 @@
 
 	#define CODA_C_RAW  1 // short macros 12/07/2026
 #include "../coda-c.h"
-#include <sys/wait.h>
-#include <unistd.h>
 #include <signal.h>
 #include <limits.h>
+#if _WIN32
+  #include <windows.h>
+  #include <process.h>
+#else
+  #include <sys/wait.h>
+  #include <unistd.h>
+#endif
 
 // ---------------------------------------------------------------- mini harness
 static int t_run=0,t_fail=0,t_cur_fail=0;
@@ -37,6 +42,27 @@ static void run_test(const char *name,void (*fn)(void)) {
 #define RUN(fn) run_test(#fn,fn)
 
 // Run fn in a child process; returns the signal that killed it (0 if it exited normally).
+#if _WIN32
+// Windows has no fork: the program starts itself again, and main hands the child to run_child. A function
+// is passed as its distance from run_test, because the program can be loaded at another address.
+enum { CHILD_SIGNAL=100 };
+static void child_signal(int sig) { _exit(CHILD_SIGNAL+sig); }
+static void run_child(const char *distance) {
+	signal(SIGABRT,child_signal); signal(SIGTERM,child_signal);
+	freopen("NUL","w",stderr);
+	((void (*)(void))((intptr_t)run_test+(intptr_t)strtoll(distance,0,10)))();
+	_exit(0);
+	}
+static int dies_with_signal(void (*fn)(void)) {
+	char distance[32]; snprintf(distance,sizeof(distance),"%lld",(long long)((intptr_t)fn-(intptr_t)run_test));
+	fflush(stdout); fflush(stderr);
+	int status=0; intptr_t child=_spawnl(_P_NOWAIT,_pgmptr,"test_coda","child",distance,(char *)0);
+	if (child==-1) { fprintf(stderr,"    can't start %s again\n",_pgmptr); return -1; }
+	_cwait(&status,child,0);
+	if (status>CHILD_SIGNAL && status<CHILD_SIGNAL+NSIG) return status-CHILD_SIGNAL;
+	return status==-1 ? 0 : status;          // -1 is the status of Quit_; a crash has its own number, never 0
+	}
+#else
 static int dies_with_signal(void (*fn)(void)) {
 	fflush(stdout); fflush(stderr);
 	pid_t pid=fork();
@@ -48,6 +74,7 @@ static int dies_with_signal(void (*fn)(void)) {
 	int st=0; waitpid(pid,&st,0);
 	return WIFSIGNALED(st) ? WTERMSIG(st) : 0;
 	}
+#endif
 
 // ---------------------------------------------------------------- test classes
 #define class Counted
@@ -1189,7 +1216,8 @@ static void dict_remove_object_dtor_removes_next(bool hashed) {
 	Dict_take(d,"victim",new_counted(1));       // older: after "trigger" in the list
 	Reent r=newO(Reent); r->victim="victim";
 	Dict_take(d,"trigger",r);                    // the dictionary holds the only reference
-	CHECK_EQ(Dictionary_removeObject(d,r),1);    // destroys r, whose dtor removes "victim"
+	Dict_set(d,"trigger2",r); Dict_set(d,"trigger3",r);
+	CHECK_EQ(Dictionary_removeObject(d,r),3);    // destroys r, whose dtor removes "victim"
 	CHECK(Dict_sub(d,"victim")==0);
 	CHECK_EQ(Dictionary_count(d),0);
 	reent_dict=0;
@@ -1202,7 +1230,7 @@ static void test_dict_remove_object_dtor_removes_next_key(void) {
 static void test_dict_remove_object_releases_each_entry(void) {
 	for(int hashed=0;hashed<2;++hashed) {
 		cleanO Dict d=newO(Dict);
-		if (hashed) Dictionary_hash_default(d);
+		if (hashed) Dictionary_hash_default(d); else Dictionary_autoDisable(d,1);
 		Counted c=new_counted(9);
 		Dict_set(d,"a",c); Dict_set(d,"b",Os("keep")); Dict_set(d,"c",c);
 		CHECK_EQ(countO(c),3);
@@ -1210,8 +1238,23 @@ static void test_dict_remove_object_releases_each_entry(void) {
 		CHECK_EQ(countO(c),1);
 		CHECK_EQ(Dictionary_count(d),1);
 		CHECK(Dict_sub(d,"b")!=0);
+		for(int j=0;j<300;++j) {                 // runs of matches between other values, table shrinks
+			cleanO Char key=Char_F("k%d",j);
+			Dict_set(d,key,(j%10<8 ? (Obj)c : (Obj)Os("other")));
+			}
+		CHECK_EQ(countO(c),241);
+		CHECK_EQ(Dictionary_removeObject(d,c),240);
+		CHECK_EQ(countO(c),1);
+		CHECK_EQ(Dictionary_count(d),61);
+		CHECK(Dict_sub(d,"k7")==0); CHECK(Dict_sub(d,"k8")!=0); CHECK(Dict_sub(d,"k299")!=0);
+		int seen=0; for(Keyword k=Dictionary_scan(d);k;k=Dictionary_next(k)) ++seen;
+		CHECK_EQ(seen,61);
 		freeO(c);
 		}
+	CDictionary raw=newO(CDictionary);           // raw pointers: removed, never released
+	int x=0; Dict_set(raw,"a",&x); Dict_set(raw,"b",&x);
+	CHECK_EQ(Dictionary_removeObject(raw,&x),2); CHECK_EQ(Dictionary_count(raw),0);
+	freeO(raw);
 	}
 
 static Char to_container_deep(int n) {
@@ -1277,6 +1320,29 @@ static void test_array_take_block_count_overflow_rejected(void) {
 	CHECK_EQ(Array_count(c),1);
 	}
 
+
+// ---------------------------------------------------------------- 4.5 changes
+static void test_dict_null_key(void) {
+	cleanO Dictionary d=newO(Dictionary);
+	CHECK(Dictionary_subKey(d,NULL)==0);
+	for(int j=0;j<40;++j) { char k[16]; snprintf(k,sizeof(k),"k%d",j); Dictionary_setKey(d,k,Os("x")); }
+	CHECK(Dictionary_subKey(d,NULL)==0);            // the same with the hash on
+	CHECK(Dictionary_subKey(d,"k39")!=0);
+	}
+
+// The longest word that fits in one object next to the item, and one character more
+static Char wordOf(int len) { Char word=newOC(Char,len+1); memset(word,'w',len); return word; }
+static int longestWord(void) { return (int)(Memory_alocO_max()-sizeof(struct Keyword_)-1); }
+static void keyword_value_over(void) { Keyword_Value(wordOf(longestWord()+1),0); }
+static void keyword_take_over(void)  { Keyword_TakeItem(wordOf(longestWord()+1),0); }
+static void test_keyword_at_object_limit(void) {
+	cleanO Char word=wordOf(longestWord());
+	cleanO Keyword a=Keyword_Value(word,Os("item"));
+	cleanO Keyword b=Keyword_TakeItem(word,Os("item"));
+	CHECK(strcmp(a->word,word)==0); CHECK(strcmp(b->word,word)==0);
+	CHECK(dies_with_signal(keyword_value_over)==SIGABRT);
+	CHECK(dies_with_signal(keyword_take_over)==SIGABRT);
+	}
 
 // ---------------------------------------------------------------- 4.4 fixes
 static void test_dict_all_keys_c(void) {
@@ -1363,10 +1429,10 @@ static void free_after_aborts_child(void) {
 		}
 	Die_hook=0; huge before=Object_Counter;
 	freeO(nest_arrays(new_counted(1),50000));
-	if (aborts==300 && Object_Counter==before) raise(SIGKILL);
+	if (aborts==300 && Object_Counter==before) raise(SIGTERM);
 	}
-// In a child, which ends with SIGKILL when all is well: the aborts leak what they interrupted
-static void test_free_deep_after_aborts(void) { CHECK_EQ(dies_with_signal(free_after_aborts_child),SIGKILL); }
+// In a child, which ends with SIGTERM when all is well: the aborts leak what they interrupted
+static void test_free_deep_after_aborts(void) { CHECK_EQ(dies_with_signal(free_after_aborts_child),SIGTERM); }
 
 // Subclasses that pass SubClassOk() leave every part aligned the way malloc aligns a block
 typedef float Vec4 __attribute__((vector_size(16)));
@@ -1395,6 +1461,20 @@ static void test_subclassok_aligns_every_part(void) {
 
 // Strings whose length does not fit in an int must stop the program, not wrap to a small object
 #if __SIZEOF_POINTER__==8
+#if _WIN32
+static char *huge_string(void) {                    // 4 GB + 10 characters, one 1 MB block mapped over and over
+	size_t mb=1<<20,n=4096;
+	HANDLE block=CreateFileMappingA(INVALID_HANDLE_VALUE,0,PAGE_READWRITE,0,(DWORD)mb,0); if (!block) return(0);
+	char *one=MapViewOfFile(block,FILE_MAP_WRITE,0,0,mb); if (!one) return(0);
+	memset(one,'a',mb);
+	char *all=VirtualAlloc(0,(n+1)*mb,MEM_RESERVE,PAGE_NOACCESS); if (!all) return(0);
+	VirtualFree(all,0,MEM_RELEASE);                 // the address range is free again, and large enough
+	for(size_t j=0;j<n;++j) if (!MapViewOfFileEx(block,FILE_MAP_READ,0,0,mb,all+j*mb)) return(0);
+	char *end=VirtualAlloc(all+n*mb,mb,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE); if (!end) return(0);
+	memset(end,'b',10);
+	return(all);
+	}
+#else
 #include <sys/mman.h>
 static char *huge_string(void) {                    // 4 GB + 10 characters, one 1 MB file mapped over and over
 	size_t mb=1<<20,n=4096; FILE *f=tmpfile(); if (!f || ftruncate(fileno(f),mb)) return(0);
@@ -1406,12 +1486,15 @@ static char *huge_string(void) {                    // 4 GB + 10 characters, one
 	memset(all+n*mb,'b',10);
 	return(all);
 	}
+#endif
 static void huge_char(void)    { char *s=huge_string(); if (!s) abort(); Char_Value(s); }
 static void huge_keyword(void) { char *s=huge_string(); if (!s) abort(); Keyword_Value(s,0); }
 static void huge_take(void)    { char *s=huge_string(); if (!s) abort(); Keyword_TakeItem(s,0); }
 static void test_huge_strings_abort(void) {
 	char *s=huge_string(); CHECK(s!=0); if (!s) return;
+#if !_WIN32
 	munmap(s,((size_t)4097)<<20);
+#endif
 	CHECK_EQ(dies_with_signal(huge_char),SIGABRT);
 	CHECK_EQ(dies_with_signal(huge_keyword),SIGABRT);
 	CHECK_EQ(dies_with_signal(huge_take),SIGABRT);
@@ -1442,6 +1525,9 @@ static void test_string_at_object_limit(void) {
 
 int main(int argc,char **argv) {
 	(void)argc; (void)argv;
+#if _WIN32
+	if (argc==3 && !strcmp(argv[1],"child")) run_child(argv[2]);
+#endif
 	const char *known=getenv("CODA_KNOWN");
 	int run_known=(known && *known && *known!='0');
 
@@ -1485,6 +1571,9 @@ int main(int argc,char **argv) {
 	RUN(test_array_remove_block_overflow_rejected); RUN(test_array_take_block_count_overflow_rejected);
 	RUN(test_dict_remove_object_dtor_removes_next_key); RUN(test_dict_remove_object_releases_each_entry);
 	RUN(test_tocontainer_from_deeper_stack); RUN(test_tocontainer_cycles); RUN(test_array_small_remove_keeps_storage);
+
+	// 4.5 changes
+	RUN(test_dict_null_key); RUN(test_keyword_at_object_limit);
 
 	// 4.4 fixes
 	RUN(test_dict_all_keys_c);
