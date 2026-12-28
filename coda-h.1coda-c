@@ -1,9 +1,9 @@
-.Dd December 23, 2026
+.Dd December 28, 2026
 .Dt CODA-H "" "Coda-C"
 .Os Multiplatform
 .Sh NAME
 .Nm coda-h
-.Nd Header Generator (Version 4.4)
+.Nd Header Generator (Version 4.5)
 .Sh SYNOPSIS
 .Nm
 .Op option ...
@@ -29,6 +29,8 @@ report additional information while processing
 report less information while processing
 .It Fl l
 check headers lines for white at end of lines (*.h)
+.It Fl info
+print information about the program as JSON, such as its version, and exit
 .El
 .Pp
 If the keyword \fI"PRIVATE"\fR also appears on a line used to generate definitions, then these definitions

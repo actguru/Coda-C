@@ -1,5 +1,5 @@
 #pragma once
-/* www.coda-c.com  coda-c.h / Version 4.4
+/* www.coda-c.com  coda-c.h / Version 4.5
 
 Copyright (C) 2026 Stephen M. Jones
 
@@ -190,7 +190,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 #define CodaClass_Zerok() enum { OBind1_2M(class,bits)=bits_Zerok }
 #define CodaClassTransC() CodaClassZeros(dtor,itor,kize,etor,ekeep); CodaClass_Trans()
 
-#if CODA_C_RAW
+#if CODA_C_RAW & 1
 	#define ei else if
 	#define $(sig,...) OBind1_2M(class,sig)(class self,##__VA_ARGS__)
 	#define _$(sig,...) OBind1_2M(class,sig)(self,##__VA_ARGS__)
@@ -211,6 +211,11 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 	#define propertyO$(type,var) property$(type,var,self$->var,setO(self$->var,value))
 
 	#define CodaStatic(glob,file) glob
+
+#if !(CODA_C_RAW & 2) && (_WIN32 || __APPLE__ || __linux__) /* CODA_C_RAW==2 SUPRESS */
+	#undef sprintf
+	$DEPRECATED int sprintf(char * restrict str, const char * restrict format, ...);
+#endif
 
 	#define Array_add(aaa,ooo)  Array_addObject(aaa,ooo)
 	#define Array_take(aaa,ooo) Array_takeObject(aaa,ooo)

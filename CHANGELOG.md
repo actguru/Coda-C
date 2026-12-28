@@ -3,7 +3,35 @@
 
 ============================================================
 
-## 4.4 (2026-12-23) CURRENT VERSION
+## 4.5 (2026-12-28) CURRENT VERSION
+ 
+### 🟢 Added
+
+- `coda-h -info` prints information about the program as JSON: its name, version, build date, website and copyright.
+- `CODA_C_RAW` is now made of bits, as in `coda-p.h`. 1 adds the short macros, as before, and 2 turns the new `sprintf` warning off. 3 does both.
+
+### 🟡 Changed
+
+- `coda-c.h` marks `sprintf` as deprecated on macOS, Linux and Windows. A program that calls it still works, with a compiler warning, but stops compiling with `-Werror`. Use `snprintf`, or define `CODA_C_RAW` with bit 2 set.
+- The default dictionary hash is still FNV-1a with a final mix, but its multiplier is now picked by a seed that is chosen once per run, before `main`, from the time, the processor clock and two memory addresses. Keys prepared in advance to collide, for example in a file, no longer make a dictionary slow, except for some specially made keys of 512 or more characters; 16,384 of those, a 118 MB file, take about 6 seconds to load. The order of keys does not change, and neither does a hasher set with `Dictionary_hash()`. This is not cryptographic protection, see `docs/LIMITS.md`.
+- An `Array` or `CArray` can hold 1,342,177,279 elements on 64-bit systems, up from 167,772,159. It still aborts when it has to grow past the limit.
+- `Dictionary_subKey()` returns `NULL` for a `NULL` key. It crashed before.
+
+### 🟢 Fixed
+
+- `Dictionary_removeObject()` started again at the first key after each match, so removing an object stored under many keys was slow. It now goes through the dictionary once: removing 40,000 of 80,000 keys takes 4 ms instead of 2 seconds.
+- `Keyword_Value()` and `Keyword_TakeItem()` did not count the keyword's own 8 bytes in their check for a word that is too long. Words of 16,777,207 to 16,777,214 characters are now stopped by that check, with its message.
+- `coda-h` cut the argument list of an `OSig$` signature off at about 245 characters without a message. The limit is now the length of a source line, 1,022 characters.
+- `coda-h` and the examples in the man pages no longer use `sprintf`.
+
+### 🟢 Documentation
+
+- `docs/LIMITS.md` has new sections on 32-bit systems and on `alocS`, which is used at your own risk, and lists the limits of `Array`, `Char_Value` and `Keyword`.
+- Keys of a dictionary are not cleared by `Memory_SecurityOn`. The documentation now says so.
+
+============================================================
+
+## 4.4 (2026-12-23)
  
 ### 🔴 Breaking changes since 4.3
 

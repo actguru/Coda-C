@@ -35,7 +35,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 
 	#define QWebsite "www.coda-c.com"
 	#define QCopyYears	"2026"
-	#define QVersion	"4.4"
+	#define QVersion	"4.5"
 
 	#define CODA_C_RAW  1
 	#include "./coda-c.h"
@@ -63,7 +63,7 @@ Obj Memory_newOO(CodaCLASS *clas,int count);
 struct CodaStructMeta_ *Memory_metanext(struct CodaStructMeta_ *meta);
 Char Root_Info(Root self);
 extern CDictionary Signature_dictionary_dict;
-int4 strlen_maxOdie(const char *string,const char *funstr);
+int4 strlen_maxOdie(const char *string,const char *funstr,int extra);
 extern CDictionary Version_dictionary_dict;
 
 void clean_C(const void *vp) { freeC(*(void **)vp); }
@@ -161,7 +161,9 @@ bool Array_removeBlock(Array self,int dix,int count) {
 
 static void CArray_Upgrade(CArray dest,int dix,int count,Pointer block,$UNUSED char *msg) {
 	double want=((double)dest->count+count)*Array_FACTOR;
-	if (want>=(double)INT_MAX/sizeof(pointer)) Die_("array too large: %d + %d elements",dest->count,count);
+	if (want>=INT_MAX || want>=(double)SIZE_MAX/sizeof(pointer))
+		Die_("array too large: %d + %d elements",dest->count,count);
+
 	int capa=(int)llround(want);
 
 	cleanO CArray grade=CArray_NewCap(capa); Assert_(grade->nel>dest->count+count);
@@ -408,7 +410,7 @@ CodaClass(Char,char,Root);
 
 class Char_Value(const char *string) {
 	if (!string) return(0);
-	int4 len=strlen_maxOdie(string,__func__);
+	int4 len=strlen_maxOdie(string,__func__,0);
 	Char self=newOC(Char,len+1); cs_blockCopy(self,string,len); return(self);
 	}
 
@@ -702,33 +704,29 @@ bool $(removeKey,char *key) {
 	return(0);
 	}
 
-static bool $(remove1Object,Obj obj) {
-	for(csKeyword *pre=0,*nxt=0,*ptr=_ list;ptr;pre=ptr,ptr=nxt) {
-		nxt=ptr->nxt;
-		if (ptr->data==obj) {
-			if (_ mux.hasher) {
-				if (!DictHash_keydel(self,ptr->key)) Die_("Internal error, hash delete failed!");
-				}
-			  else {
-				if (!pre) _ list=ptr->nxt;
-				  else	  pre->nxt=ptr->nxt;
-				--_ mux.count;
-				etor_container(ptr->data,self);
-				freeC(ptr);
-				}
-			return(1);
-			}
-		}
-	return(0);
-	}
-
 int $(removeObject,Obj obj) {
 	int removed=0;
-	while( _$(remove1Object,obj) ) ++removed;
-	return(removed);
-	}
+	for(csKeyword *pre=0,*nxt=0,*ptr=_ list;ptr;ptr=nxt) {
+ 		nxt=ptr->nxt;
+		if (ptr->data!=obj) { pre=ptr; continue; }
+		++removed;
+		if (_ mux.hasher) {
+			ptr->data=0;
+			if (!DictHash_keydel(self,ptr->key)) Die_("Internal error, hash delete failed!");
+			}
+		  else {
+			if (!pre) _ list=nxt;
+			  else	  pre->nxt=nxt;
+			--_ mux.count;
+			freeC(ptr);
+ 			}
+ 		}
+	for(int j=0;j<removed;++j) etor_container(obj,self);
+ 	return(removed);
+ 	}
 
 Obj $(subKey,char *key) {
+	if (!key) return(0);
 	if (_ mux.hasher) return DictHash_obj4key(self,key);
 	for(csKeyword *ptr=_ list;ptr;ptr=ptr->nxt) if (cs_exact(key,ptr->key)) return(ptr->data);
 	return(0);
@@ -817,10 +815,24 @@ int4 Dictionary_autoDisable(Dictionary dict,bool disable) {
 	return(THRESHOLD);
 	}
 
-static uint32_t hash_FNVmix(const char *string) {
+	static uint32_t hash_seed_val=0;
+
+	static uint32_t hash_seed(void) {
+		if (!hash_seed_val) {
+			uint64_t seed=((uint64_t)time(0)<<32) ^ (uint64_t)clock() ^
+						  ((uint64_t)(uintptr_t)&seed<<16) ^ (uintptr_t)&hash_seed;
+			uint32_t mixed=(uint32_t)(seed ^ seed>>32);
+			hash_seed_val=(mixed ? mixed : 1);
+			}
+		return(hash_seed_val);
+		}
+
+$boot(hash) { hash_seed(); }
+
+static uint32_t hash_FNVmixSeed(const char *string) {
 	const unsigned char *str=(const unsigned char *)string;
-	uint32_t hash = 2166136261u;
-	for(uint32_t cc;0!=(cc= *str++);) { hash ^= cc;   hash *= 16777619u; }
+    uint32_t hash = 2166136261u, prime = (hash_seed() & ~7u) | 3;
+	for(uint32_t cc;0!=(cc= *str++);) { hash ^= cc;   hash *= prime; }
 	hash ^= hash >> 16; hash *= 0x85ebca6bu;
 	hash ^= hash >> 13; hash *= 0xc2b2ae35u;
 	hash ^= hash >> 16;
@@ -828,7 +840,7 @@ static uint32_t hash_FNVmix(const char *string) {
 	}
 
 void Dictionary_hash_default(Dictionary dict) {
-	return Dictionary_hash(dict,hash_FNVmix);
+	return Dictionary_hash(dict,hash_FNVmixSeed);
 	}
 
 	void CMux_itor2(CMux ptr,int pow) ;
@@ -1047,7 +1059,7 @@ CodaClass(Keyword,struct Keyword_,Root);
 
 class Keyword_Value(char *word,Obj item) {
 	if (!word) return(0);
-	int4 len=strlen_maxOdie(word,__func__);
+	int4 len=strlen_maxOdie(word,__func__,sizeof(Keyword));
 	class self=newOC(class,len+1); cs_blockCopy(_ word,word,len);
 	_ item=keepO(item);
 	return(self);
@@ -1055,7 +1067,7 @@ class Keyword_Value(char *word,Obj item) {
 
 class Keyword_TakeItem(char *word,Obj item) {
 	if (!word) return(0);
-	int4 len=strlen_maxOdie(word,__func__);
+	int4 len=strlen_maxOdie(word,__func__,sizeof(Keyword));
 	class self=newOC(class,len+1); cs_blockCopy(_ word,word,len);
 	_ item=item;
 	return(self);
@@ -1666,10 +1678,11 @@ struct csKeyword_ *csKeyword_new(const char *key,pointer data) {
 	return(ptr);
 	}
 
-int4 strlen_maxOdie(const char *string,const char *funstr) {
+int4 strlen_maxOdie(const char *string,const char *funstr,int extra) {
 
 	size_t max=(size_t)Memory_alocO_max(),len=strnlen(string,max);
-	if (len>=max) Die_("%s; a string of %zu or more characters is too large for one object",funstr,max);
+	if (len+extra>=max)
+		Die_("%s; a string of %zu or more characters is too large for one object, extra %d",funstr,max,extra);
 
 	return((int4)len);
 	}

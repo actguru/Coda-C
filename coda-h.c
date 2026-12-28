@@ -20,7 +20,7 @@ along with Coda-C. If not, see <https://www.gnu.org/licenses/>.
 */
 	#define QWebsite "www.coda-c.com"
 	#define QCopyYears	"2026"
-	#define QVersion	"4.4"
+	#define QVersion	"4.5"
 
 	#define _GNU_SOURCE 1
 
@@ -127,6 +127,7 @@ Obj codaLinkX(char *str,char *file,$UNUSED int lno,$UNUSED char *org);
 extern int quiet;
 int main(int argc,char **argv);
 void aboutCoda(void);
+void json_info(void);
 void makeCodaH(void);
 Obj mktok(char *a);
 extern TOKEN tok[MXTOK+1];
@@ -164,7 +165,7 @@ Obj printBlob1(Void blob,int asglob,FILE *os);
 int file_nameOk(char *name);
 void codacVersions(bool copyrights);
 Void Void_FromFile(char *path);
-void zdtclt16(char *a);
+void zdtclt16(char *a,int asize17);
 	#include <sys/stat.h>
 
 	#define codaMsg Msg_
@@ -270,7 +271,7 @@ Obj define2(char *a,char *file,int lno) {
 		if (x!=EOF) bb[x]=0;
 	for(int j=0;j<tablenel;++j) {
 		int noSemi=table[j].noSemi;
-		char key[64]; sprintf(key,"%s(",table[j].str);
+		char key[64]; snprintf(key,sizeof(key),"%s(",table[j].str);
 		int p=cs_pos(key,bb);
 		if (p && p!=EOF) {
 			int quotetrap=0;
@@ -348,7 +349,7 @@ Obj CodaClassX(char *a,char *file,int lno,char *org,$UNUSED bool privdefsXXX) {
 	char base[256]; cs_parse(base,a,','); cs_trim(a); cs_trim(base);
 	char supc[256]; cs_parse(supc,a,','); cs_trim(a); cs_trim(supc);
 	if (!*base || !*name) returnOK;
-	char type[300]; sprintf(type,"%s*",base);
+	char type[300]; snprintf(type,sizeof(type),"%s*",base);
 
 	if (verbose) Msg_("// CodaClass: [%s] aka { %s }; [%s] %s:%d",name,type,a,file,lno);
 
@@ -371,9 +372,9 @@ void setGenOs(Char dgroup) {
 	if (!dgroup) dgroup=Os("coda");
 	if (!checkGroup(dgroup)) Msg_("group(%s) name rejected for generated 'C'.",dgroup);
 	  else	{
-		sprintf(ssrc_file,"%s_generated.c",dgroup);
-		sprintf(defs_file,"%s_generated.%c",dgroup,(uniHeader?'U':'H'));
-		sprintf(priv_file,"coda_private.%c",(uniHeader?'U':'H'));
+		snprintf(ssrc_file,sizeof(ssrc_file),"%s_generated.c",dgroup);
+		snprintf(defs_file,sizeof(defs_file),"%s_generated.%c",dgroup,(uniHeader?'U':'H'));
+		snprintf(priv_file,sizeof(priv_file),"coda_private.%c",(uniHeader?'U':'H'));
 		}
 	}
 
@@ -832,6 +833,7 @@ int main(int argc,char **argv) {
 		ei (cs_exact("-v",arg))  verbose=1;
 		ei (cs_exact("-q",arg))  quiet=1;
 		ei (cs_exact("-l",arg)) { header_lines(); return(0); }
+		ei (cs_exact("-info",arg)) { json_info(); return(0); }
 		else Quit_("coda-h: unknown argument(%s), use: option -help",arg);
 		}
 
@@ -875,7 +877,23 @@ void aboutCoda() {
 	printf("        -v  verbose: report additional information while processing\n");
 	printf("        -q  Quiet--less messages.\n");
 	printf("        -l  Check header lines, length/white@end (*.h, *.H)\n");
+	printf("        -info  print program information as JSON\n");
 	codacVersions(0) ;
+	}
+
+void json_info() {
+	printf("{\n");
+		#define QBuild __DATE__
+	printf("  \"Build\" : \"" QBuild "\",\n");
+
+	printf("  \"Copyright\" : \"Copyright (c) " QCopyYears " Stephen M. Jones, Affero GPL 3.\",\n");
+	printf("  \"Description\" : \"Coda-C Header Generator\",\n");
+	printf("  \"Executable\" : \"coda-h\",\n");
+	printf("  \"Identifier\" : \"com.coda-c.coda-h\",\n");
+	printf("  \"ProductName\" : \"Coda-C Toolbox\",\n");
+	printf("  \"Version\" : \"" QVersion "\",\n");
+	printf("  \"Website\" : \"" QWebsite "\"\n");
+	printf("  }\n");
 	}
 
 void makeCodaH() {
@@ -922,7 +940,7 @@ int  ntok=0;
 
 void noedit(FILE *os,char *file) {
 	char dates[64]; cs_copy(dates,"<DATE/TIME>");
-	zdtclt16(dates);
+	zdtclt16(dates,sizeof(dates));
 
 	fprintf(os,"// +------------------------------------------------------------+\n");
 	fprintf(os,"// | Coda created file: %-20.20s @ %-16.16s |\n",file,dates);
@@ -945,7 +963,7 @@ Obj osig(char *str,char *file,int lno,char *ooo) {
 	bool newsig=(newpos!=EOF);
 	if (newsig) cs_copy(org+newpos+4,org+newpos+5);
 	int orglen=cs_length(org);
-	char extra[256]="";
+	char extra[1024]="";
 	int k=cc_pos(')',str);
 	if (!newsig) {
 		if (k==EOF) {
@@ -1487,7 +1505,7 @@ Obj printBlob1(Void blob,int asglob,FILE *os) {
 		for(j=0;j<count && (cp-buf)<80;++j) {
 			int cc=(raw[j]&0xFF);
 			if (cc>=32 && cc<127 && cc!='\"' && cc!='\\') *cp++ = cc;
-			else cp+=sprintf(cp,"\\%03o",cc);
+			else cp+=snprintf(cp,8,"\\%03o",cc);
 			}
 		*cp++ = '"';
 		*cp=0;
@@ -1527,13 +1545,13 @@ void codacVersions(bool copyrights) {
 
 #include <time.h>
 
-void zdtclt16(char *a) {
+void zdtclt16(char *a,int asize17) {
 	struct tm *tim; time_t clock;
 
 	clock=time(0L);
 
 	tim=localtime(&clock);
-	sprintf(a,"%02d/%02d/%04d %02d:%02d",
+	snprintf(a,asize17,"%02d/%02d/%04d %02d:%02d",
 		tim->tm_mon+1,
 		tim->tm_mday,
 		tim->tm_year+1900,
