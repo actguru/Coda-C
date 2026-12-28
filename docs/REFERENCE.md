@@ -1,6 +1,6 @@
 # Coda-C function reference
 
-Generated from `coda-c.h` 4.4 and the entries in `entries.txt` by `mangen.py`. Do not edit by hand.
+Generated from `coda-c.h` 4.5 and the entries in `entries.txt` by `mangen.py`. Do not edit by hand.
 
 ## Array
 
@@ -664,7 +664,7 @@ SubClassOk();
 
 The check is optional. Many CPUs allow misaligned access, and a subclass of another size works there without it. Stricter ones may fault, and so may a base class with a field that needs 16 bytes, such as a SIMD vector, on any CPU.
 
-On a 32-bit system the check is for 8 bytes. That is what `malloc()` gives on most of them, but some, such as gcc on 32-bit x86, use 16. There, pad to 16 yourself if a class has a field that needs it.
+On a 32-bit system the check is for 8 bytes. Passing it does not give 8 byte alignment there, because the header in front of each part is 12 bytes, and padding does not help. See the section on 32-bit systems in docs/LIMITS.md.
 
 A class that is only a base, with no subclass of its own in front of it, may have any storage size, so `SubClassOk()` is not needed there. Do not use it in a transparent subclass: that has no storage of its own to check.
 
@@ -814,7 +814,7 @@ Obj Dict_sub(Dictionary self, char *key);
 
 Looks up `key` in `self`. The caller does not own the result; `keepO()` it to keep it past the life of the dictionary or the next change to that key. `Dict_sub()` is a macro for `Dictionary_subKey()`.
 
-**Returns.** The value, or `NULL` if the key is not present.
+**Returns.** The value, or `NULL` if the key is not present or `key` is `NULL`.
 
 ```c
 cleanO Dictionary d=newO(Dictionary);
@@ -1061,7 +1061,7 @@ A dictionary starts as a list and builds a hash index by itself when it reaches 
 
 ```c
 cleanO Dictionary d=newO(Dictionary);
-for(int j=0;j<40;++j) { char k[16]; sprintf(k,"k%d",j); Dictionary_setKey(d,k,Os("x")); }
+for(int j=0;j<40;++j) { char k[16]; snprintf(k,sizeof(k),"k%d",j); Dictionary_setKey(d,k,Os("x")); }
 Dictionary_auto(d);
 printf("%s\n",(char *)Dictionary_subKey(d,"k39"));
 ```
@@ -1097,13 +1097,13 @@ void Dictionary_hash(Dictionary dict, uint32_t (*hasher)(const char *string));
 
 Builds a hash index for `dict` now, using `hasher` to hash key strings. The hasher must return the same value for equal strings. Keys that hash to the same value are handled correctly, only slower. A `NULL` `hasher` drops the index and returns to a plain list; combine it with `Dictionary_autoDisable()` to keep it off.
 
-**Notes.** Use `Dictionary_hash()` with a seeded hash function for dictionaries whose keys come from untrusted input: the default hash has no seed, so such keys can be chosen to collide (see `Dictionary_hash_default()`). Once a hasher is set, automatic hashing leaves it alone.
+**Notes.** The default hash has a seed that is different in each run (see `Dictionary_hash_default()`). A hasher of your own without one lets keys from untrusted input be chosen to collide. Once a hasher is set, automatic hashing leaves it alone.
 
 ```c
 static uint32_t sum(const char *s) { uint32_t h=0; while(*s) h+=(unsigned char)*s++; return h; }
 int main(void) {
     cleanO Dictionary d=newO(Dictionary);
-    for(int j=0;j<40;++j) { char k[16]; sprintf(k,"k%d",j); Dictionary_setKey(d,k,Os("x")); }
+    for(int j=0;j<40;++j) { char k[16]; snprintf(k,sizeof(k),"k%d",j); Dictionary_setKey(d,k,Os("x")); }
     Dictionary_hash(d,sum);
     printf("%s %d\n",(char *)Dictionary_subKey(d,"k7"),Dictionary_count(d));
     return 0;
@@ -1120,9 +1120,9 @@ Hash a dictionary with the built-in hash function.
 void Dictionary_hash_default(Dictionary dict);
 ```
 
-Builds a hash index for `dict` now, using the library's default hash. The default is FNV-1a followed by a final mixing step.
+Builds a hash index for `dict` now, using the library's default hash. The default is FNV-1a followed by a final mixing step. A seed chosen once per run, before main, picks its multiplier, so the keys that collide differ from run to run.
 
-**Notes.** The default hash has no per-process seed, so it is the same in every run. Someone who controls the keys, for example field names read from untrusted input, can choose keys that collide, and every insert and lookup then walks one long chain: a dictionary of n such keys takes time proportional to n squared to build. For dictionaries keyed by untrusted input, pass a seeded hash function of your own to `Dictionary_hash()`. Call it once after creating the dictionary; automatic hashing keeps a hasher that is already set.
+**Notes.** The seed comes from the time, the processor clock and two memory addresses. This makes a file of keys prepared to collide harmless in ordinary cases, but it is not cryptographic protection. Someone who can probe a running program many times might work the seed out, and some specially made keys of 512 or more characters collide under every seed. The time grows with the square of the number of keys: in testing, 16,384 such keys, a 118 MB file, took 6.4 seconds to load. Where that matters, pass a keyed hash function of your own to `Dictionary_hash()`. Call it once after creating the dictionary; automatic hashing keeps a hasher that is already set.
 
 ```c
 cleanO Dictionary d=newO(Dictionary);
@@ -1183,6 +1183,8 @@ Keyword Keyword_Value(char *word, Obj item);
 Creates a `Keyword` holding a copy of `word` and a reference to `item`. The keyword keeps its own reference, so the caller still owns its reference to `item`.
 
 **Returns.** A new `Keyword` that the caller must release with `freeO()`. Releasing it releases the item.
+
+**Errors.** The program aborts if `word` is longer than 16,777,206 characters (on 64-bit systems), because the keyword would not fit in one object.
 
 ```c
 cleanO Keyword k=Keyword_Value("size",Os("big"));

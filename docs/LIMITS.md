@@ -1,6 +1,6 @@
 # Limits, behavior to know, and known issues
 
-What Coda-C 4.4 will and will not do, with the numbers that were measured. The [Known issues](#known-issues) section describes the library as of this version and may be out of date after later releases.
+What Coda-C 4.5 will and will not do, with the numbers that were measured. The [Known issues](#known-issues) section describes the library as of this version and may be out of date after later releases.
 
 ## Summary
 
@@ -11,14 +11,17 @@ What Coda-C 4.4 will and will not do, with the numbers that were measured. The [
 | Retain count | 65,535 at most, then it stays there and the object is never freed |
 | `Char_F` result | 4,095 characters, longer output is cut off |
 | `Char_Fmax` result | 16,777,214 characters, longer output is cut off |
-| `Array` / `Dictionary` size | Not limited by the object size limit |
+| `Char_Value` string | 16,777,214 characters, it aborts above that |
+| `Keyword` word | 16,777,206 characters on 64-bit systems. `Keyword_Value` and `Keyword_TakeItem` abort above that |
+| `Array` / `CArray` size | 1,342,177,279 elements on 64-bit systems. It aborts when it has to grow past that. Not limited by the object size limit |
+| `Dictionary` size | Not limited by the object size limit |
 | `Dictionary_AllKeysC` | Not limited by the object size limit |
 | `Dictionary_AllKeys` (deprecated) | At most 2,097,151 keys, because the list is one object. It aborts above that |
 | Strings passed as objects | Must be `Char` objects or `Os()` constants |
 | Subclassing containers | `Array`, `CArray`, `Dictionary` and `CDictionary` must not be subclassed |
 | Compiler | gcc or clang with `-std=gnu17` |
 | Threads | Objects and containers are not synchronized |
-| Dictionary hash | No seed: keys from untrusted input can be chosen to collide. Use `Dictionary_hash()` with a seeded hasher for those |
+| Dictionary hash | Seeded in each run, so ordinary keys prepared to collide do not. Not cryptographic: some keys of 512 or more characters still can, at about 118 MB for a 6 second delay. A server open to strangers should use `Dictionary_hash()` with its own hasher |
 
 ## Plain C strings are not objects
 
@@ -55,6 +58,8 @@ Versions before 3.7 accepted `alocO(20000000)` and reported a size of 3,222,784,
 
 The limit is per object. An `Array` keeps its elements in separate memory, so it can hold millions of elements: arrays of 2,000,000 elements were created and cleared in testing. The limit matters for one large `Char`, `Pointer` or `kize` object, or for a memory block made with `alocO`. For larger blocks use `allocC`, which has no such limit and returns plain memory that is not an object.
 
+An `Array` or `CArray` has its own limit. On 64-bit systems it aborts with `CArray_Upgrade: array too large` when it has to grow to hold more than 1,342,177,279 elements. The pointers alone take about 17 GB at that size, so memory usually runs out first, which also aborts. On 32-bit systems memory always runs out first. The add, take and insert functions all abort, so the ones that return `bool` do not return `false` for this. An array filled one element at a time may get somewhat further, because it grows ahead of what it needs. Do not rely on that: check `Array_count` first if an array can get this large.
+
 ### Subclass storage
 
 A subclass object keeps the storage of every subclass part in front of its root class, and each part has its own 16-byte header. The distance from the object back to the start of the allocation is stored in 16 bits, so these parts together, headers included, must stay under 65,520 bytes. A subclass with a 65,000 byte field works. One of 65,504 bytes aborts with `Memory_aloc: subclass storage 65520 too large (limit 65519)`. The root class is not counted, so it can be as large as a plain object.
@@ -64,6 +69,10 @@ A subclass object keeps the storage of every subclass part in front of its root 
 The retain count is 16 bits. Counting from 1, the 65,534th `keepO` call takes it to 65,535, the maximum, and it stays there. An object at the maximum is never freed: `keepO` and `freeO` leave the count alone and the object leaks. There is no warning. `countO` reports 65,535. Before 4.3 the count wrapped to 0, which also meant "never freed".
 
 If one object may be shared by more than 65,534 owners, give each group its own object or keep your own counter.
+
+## Clearing freed memory
+
+`Memory_SecurityOn` (on by default) overwrites an object with zeros when it is destroyed. It does not cover dictionary keys: a `Dictionary` or `CDictionary` copies each key into plain memory, and that copy is freed without being cleared, so its text can stay in memory. The same is true of any other memory from `allocC`. Do not use a password or other secret as a key. Store it as a value, in a `Char` object, which is cleared.
 
 ## Deep structures
 
@@ -83,6 +92,7 @@ Coda-C reports misuse by aborting, not by returning an error code:
 | `Assert_` failing | aborts |
 | Out of memory in `allocC` | aborts |
 | `Dictionary_AllKeys` on more than 2,097,151 keys | aborts |
+| `Array` or `CArray` growing past 1,342,177,279 elements | aborts, `array too large` |
 
 These are gentler:
 
@@ -169,6 +179,21 @@ Some systems add `-fexceptions` to their default compiler flags, so the same cod
 - `Char_NewBlock` copies exactly the bytes you give it and does not add a terminator.
 - `Array_Join` considers only `Char` elements and silently skips the rest. Use it only with plain `Char` objects and `Os()` constants. A `Char` subclass with its own fields is not skipped, and its fields are read as text.
 
+## Stack memory with `alocS`
+
+`alocS` takes memory from the stack with `alloca`. Its use is generally discouraged, so use it at your own risk:
+
+- There is no error when the stack runs out. The program normally crashes. `allocC` aborts with a message instead.
+- The memory is freed when the function returns, not at the end of a block. In a loop it adds up: on Linux, 100,000 calls of 1,000 bytes in one function crashed with the usual 8 MB stack.
+- Do not return the pointer or store it anywhere that outlives the function, and do not pass it to `freeC` or `cleanC`.
+- `alloca` is not part of standard C. A program that uses `alocS` needs `-std=gnu17`; it does not build with `-std=c17` on Linux.
+
+Use it only for a small, fixed size, never in a loop and never for a size that comes from input. Otherwise use `allocC` with `cleanC`, which frees the memory at the end of the scope:
+
+```c
+cleanC Char buf=allocC(size); // Char, not char *: cleanC makes the variable const
+```
+
 ## Threads
 
 The retain count and `Object_Counter` are atomic, and `keepO` and `freeO` update the count with a compare-and-swap loop. That makes retaining and releasing safe, but only for an object the caller already holds a reference to: retaining an object while another thread releases its last reference is still a race. `Array` and `Dictionary` have no locks. Treat objects as belonging to one thread at a time, or add your own locking around shared ones.
@@ -183,9 +208,11 @@ Give every class a name that no other plugin or host class uses, for example by 
 
 A class must be quiet while methods are added to it: no other thread may be calling methods on objects of that class, or creating them, at the same time. Method calls read the class's method table without a lock, and adding a method can rebuild the table and free the old one, so a call running on another thread can read freed memory. `Coda_C_Locker` does not prevent this. It matters when a plugin loaded at run time adds methods to a class that is already in use, such as a host class; a plugin that only defines new classes of its own is safe to load while the program runs, because nothing calls those classes yet.
 
-## Dictionary hashing has no seed
+## The dictionary hash seed is not a secret
 
-The built-in hash (FNV-1a with a final mix) has no per-process seed, so it is the same in every run. Someone who controls the keys, for example field names or words read from untrusted input, can choose keys that collide, and every insert and lookup then walks one long chain: building a dictionary of n such keys takes time proportional to n². In testing, 10,000 chosen keys were about 180 times slower than 10,000 ordinary ones. For dictionaries keyed by untrusted input, pass a seeded hash function of your own to `Dictionary_hash()`, for example one that mixes a random value chosen at program start into the hash. Call it once after creating the dictionary; automatic hashing at 32 keys keeps a hasher that is already set.
+The built-in hash is FNV-1a with a final mix, and a seed chosen once per run, before `main`, picks its multiplier, so the keys that collide differ from run to run. The seed comes from the time, the processor clock and two memory addresses. This makes a file of keys prepared to collide harmless in ordinary cases, but it is not cryptographic protection. Someone who can probe a running program many times might work the seed out, and some specially made keys of 512 or more characters collide under every seed. The time grows with the square of the number of keys, so it takes a large file to cause a long delay: in testing on Linux, 4,096 such keys (25 MB) took 0.4 seconds to load, 8,192 (55 MB) took 1.6 seconds and 16,384 (118 MB) took 6.4 seconds. Keys of 256 characters do the same under about half of the seeds, at half the size. Chosen keys that do collide only cost time, but building a dictionary of n such keys takes time proportional to n². A server that takes keys from strangers should limit their length, or pass a keyed hash such as SipHash, with a random key, to `Dictionary_hash()`. Call it once after creating the dictionary; automatic hashing at 32 keys keeps a hasher that is already set.
+
+A child made by `fork` keeps the seed of its parent.
 
 ## Iteration order
 
@@ -195,21 +222,37 @@ The built-in hash (FNV-1a with a final mix) has no per-process seed, so it is th
 
 - Compilers: gcc or clang with `-std=gnu17`. The header uses statement expressions, `$` in identifiers and zero-length arrays.
 - Linking: from 3.7 the shared library links the math library itself, so `-lcoda-c` is enough. Version 3.6 and earlier need `-lm` after `-lcoda-c` (see [USAGE.md](USAGE.md#1-build-and-install)).
-- Windows support is experimental: compile `coda-c.c` into your program with MinGW-w64 gcc or clang (see [USAGE.md](USAGE.md#1-build-and-install)). It has been tested under Wine on 64-bit only, not on a Windows PC. Microsoft's `cl` compiler, `make install` and `make test` are not supported there.
+- Windows support is experimental: compile `coda-c.c` into your program with MinGW-w64 gcc or clang (see [USAGE.md](USAGE.md#1-build-and-install)). Only 64-bit is tested, by the GitHub tests of this repository. Microsoft's `cl` compiler, `make` and `make install` are not supported there. The test suite runs in MSYS2 (see [TESTING.md](TESTING.md#running-the-suite)).
+
+## 32-bit systems
+
+Coda-C is made for 64-bit systems and tested on them, and the numbers in these documents are for 64-bit. On a 32-bit system the header in front of each object is 12 bytes instead of 16. `malloc` returns an address that is a multiple of 8, so an object starts 4 bytes past one. A `double` or `huge` in it is then aligned to 4 bytes, not 8.
+
+| Field in an object | 32-bit Intel | 32-bit ARM (version 7) |
+| --- | --- | --- |
+| `double` or `huge` | works | works |
+| `_Atomic huge` | works | crashes with a bus error |
+| An array of `huge` in a loop, built with `-O3 -mfpu=neon` | works | can crash with a bus error |
+
+These were tried with gcc 13. The ARM programs ran in the QEMU emulator, not on an ARM computer. Older ARM and other 32-bit processors may not allow a plain `double` or `huge` at such an address either.
+
+In a subclass object, the part in front is aligned to 4 bytes even when it passes `SubClassOk()`, and padding does not change that. If a field needs 8 bytes on 32-bit ARM, keep it in memory from `allocC`, which has no header, and store the pointer in the object. Release that memory with `freeC` in the class's `dtor`.
 
 ## Naming
 
-Class functions use the name `Class_function`, so class and function names share the global namespace of your program. The macro `class` is defined only between `#define class Name` and `#undef class`, so keep those pairs around every class definition. The short macros `$`, `_`, `_$` and `ei` are off by default, so they cannot collide with your code unless you define `CODA_C_RAW`.
+Class functions use the name `Class_function`, so class and function names share the global namespace of your program. The macro `class` is defined only between `#define class Name` and `#undef class`, so keep those pairs around every class definition. The short macros `$`, `_`, `_$` and `ei` are off by default, so they cannot collide with your code unless you define `CODA_C_RAW` with bit 1 set.
+
+`coda-c.h` marks the C function `sprintf` as deprecated on macOS, Linux and Windows, so a program that includes it and calls `sprintf` gets a compiler warning. Use `snprintf`, or define `CODA_C_RAW` with bit 2 set to turn the warning off (see [API.md](API.md#coda_c_raw)).
 
 ## Known issues
 
-As of version 4.4. These were found by running the library under AddressSanitizer and UBSan and by reading the source.
+As of version 4.5. These were found by running the library under AddressSanitizer and UBSan and by reading the source.
 
 | Issue | Effect | Workaround |
 | --- | --- | --- |
-| Subclass storage not a multiple of 16 bytes | The parts of the object behind it are not aligned the way `malloc` would align them. With a multiple of 8 this matters only for a base class with a field that needs 16, such as `long double` or a SIMD vector, which can crash on any CPU. With other sizes, for example a `short`, the next object header is misaligned too: many CPUs allow that, stricter ones may fault, and UBSan reports it. | Add `SubClassOk();` after every subclass that has storage of its own, which turns the mistake into a compile error. Pad the storage to a multiple of 16 bytes. On 32-bit systems the check is for 8 bytes, although some, such as gcc on 32-bit x86, need 16. |
+| Subclass storage not a multiple of 16 bytes | The parts of the object behind it are not aligned the way `malloc` would align them. With a multiple of 8 this matters only for a base class with a field that needs 16, such as `long double` or a SIMD vector, which can crash on any CPU. With other sizes, for example a `short`, the next object header is misaligned too: many CPUs allow that, stricter ones may fault, and UBSan reports it. | Add `SubClassOk();` after every subclass that has storage of its own, which turns the mistake into a compile error. Pad the storage to a multiple of 16 bytes. On 32-bit systems the check is for 8 bytes, and passing it does not give full alignment, see [32-bit systems](#32-bit-systems). |
 | Retain count saturates silently | See [Retain counts](#retain-counts). | Keep sharing under 65,535. |
 | `coda-h` reads C line by line, not with a full parser | Some valid definitions get no prototype, without a message: a function whose arguments go on to the next line after a `(`, after a comment, or before a line that starts with a comma, and a function that returns a function pointer. For `int a=1, b=2;` only `a` is declared. | Put the arguments on one line, or end each unfinished line with a comma. Declare one variable per line. A missing prototype shows up as a compile warning or error. |
 | `coda-h` loses the platform check of some `//\|` lines | After a nested `#endif`, or in an `#else` branch, the line is declared on every system. | See [CODA-H.md](CODA-H.md#what-it-picks-up). |
-| `coda-h` and long or function pointer arguments of `OSig$` | An argument list over about 245 characters is cut off without a message. An argument such as `void (*cb)(int)` is reported as malformed, and the signature is skipped. | Use a `typedef` for the function pointer type. Keep the list short. |
-| `coda-h` copies source lines into fixed buffers | A very long source line, or a function parameter over 511 characters, can abort the generator. | Keep source lines under 255 characters in the files `coda-h` reads. |
+| `coda-h` and function pointer arguments of `OSig$` | An argument such as `void (*cb)(int)` is reported as malformed, and the signature is skipped. | Use a `typedef` for the function pointer type. |
+| `coda-h` copies source lines into fixed buffers | A very long source line, a function parameter over 511 characters or a function with more than 20 parameters can abort the generator. | Keep source lines under 255 characters in the files `coda-h` reads. |

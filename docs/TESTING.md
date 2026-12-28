@@ -15,13 +15,15 @@ make -C test clean          # remove test/build
 
 You need gcc with the sanitizer runtime libraries (`libasan` and `libubsan`). The Makefile builds `test/test_coda.c` together with `coda-c.c` into `test/build/test_coda`.
 
+On Windows, run the same suite in an [MSYS2](https://www.msys2.org) shell with `make` and a compiler installed: `make -C test check CC=gcc` in the UCRT64 shell, or `CC=clang` in the CLANG64 shell. It runs there with UBSan only. With gcc, undefined behavior stops the program without a report.
+
 A passing run ends like this:
 
 ```text
 ok       test_root_info
 ok       test_allocC
 ...
-104 tests, 0 failed
+106 tests, 0 failed
 ```
 
 A failing check prints the file, line and expression before the `not ok` line:
@@ -41,7 +43,8 @@ The program exits with a non-zero status when any test fails, so it can gate a b
 | `check-coda-h` | Tests of the header generator. Part of `check`. |
 | `check-header` | Compiles a program that includes only `coda-c.h`. Part of `check`. |
 | `check-subclassok` | Checks which storage sizes `SubClassOk()` accepts. Part of `check`. |
-| `check-wipe` | Checks, in an optimized build, that `Memory_SecurityOn` clears objects before they are released. Part of `check`, Linux only. |
+| `check-wipe` | Checks, in an optimized build, that `Memory_SecurityOn` clears objects before they are released. Part of `check`, not on macOS. |
+| `check-seed` | Checks that the dictionary hash seed differs between runs, that keys chosen to collide under one seed do not under another, and that a dictionary hashed before `main` still finds its keys. Part of `check`. |
 | `check-lto` | Checks that virtual calls work in a program built with `-flto`. Part of `check`. |
 | `check-strict` | UBSan stops the program at its first report. Use this once a version has no open undefined-behavior findings. |
 | `check-known` | Sets `CODA_KNOWN=1` to also run the `test_known_*` tests, which record behavior reported in code reviews. |
@@ -76,7 +79,7 @@ A test is a `void` function using the check macros, registered with `RUN` in `ma
 | `CHECK_EQ(a,b)` | two integers are equal, and prints both when not |
 | `CHECK_STR(a,b)` | two strings are equal, and prints both when not |
 | `RUN(fn)` | runs a test and reports it, including the leak check |
-| `dies_with_signal(fn)` | runs `fn` in a child process and returns the signal that ended it, or 0 |
+| `dies_with_signal(fn)` | runs `fn` in a child process and returns the signal that ended it, or 0. On Windows it sees only `SIGABRT` and `SIGTERM` as signals, and a crash gives the exit status |
 
 Use `dies_with_signal` for anything that is expected to abort, since an abort in the test process would end the whole run.
 

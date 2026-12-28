@@ -1,6 +1,6 @@
 # Coda-C API reference
 
-Reference for Coda-C 4.4. Function declarations below are taken directly from `coda-c.h`. For tutorials see [USAGE.md](USAGE.md).
+Reference for Coda-C 4.5. Function declarations below are taken directly from `coda-c.h`. For tutorials see [USAGE.md](USAGE.md).
 
 - [Conventions](#conventions)
 - [Memory and ownership](#memory-and-ownership)
@@ -72,7 +72,7 @@ void clean_C(const void *vp);
 
 `Class_instanceCount(&Isa_Name)` is the number of live objects whose class chain includes that class, so a base class counts its subclasses' objects. Classless objects made with `alocO()` count under `&Isa_Void`, and a `NULL` argument means `Void`. The count is an `_Atomic` in the class record and can be read from any thread. A count above zero means the class is in use, which is the first check before unloading a plugin (see [LIMITS.md](LIMITS.md#plugins)).
 
-`Object_Counter` (`_Atomic huge`) is the number of live objects. `Memory_SecurityOn` (default true) scrubs an object's memory when it is destroyed.
+`Object_Counter` (`_Atomic huge`) is the number of live objects. `Memory_SecurityOn` (default true) scrubs an object's memory when it is destroyed. Dictionary keys are not objects and are not scrubbed (see [LIMITS.md](LIMITS.md#clearing-freed-memory)).
 
 Notes:
 
@@ -131,7 +131,7 @@ Char Array_Diag(Array array);
 | --- | --- |
 | `Array_get_count` (`Array_count`) | Number of elements. `0` for a `NULL` array. |
 | `Array_subInt` (`Array_sub`) | Element at `ix`, or `NULL` when `ix` is out of range. |
-| `Array_addObject` (`Array_add`) | Appends and **retains**. Returns nothing. `NULL` elements are accepted. |
+| `Array_addObject` (`Array_add`) | Appends and **retains**. Returns nothing. `NULL` elements are accepted. This and the other functions that add elements abort when the array has to grow past 1,342,177,279 elements (see [LIMITS.md](LIMITS.md#object-size)). |
 | `Array_takeObject` (`Array_take`) | Appends and **takes** your reference. |
 | `Array_insertAt` | Inserts at `index` (0 through the count) and **retains**. Returns `false`, and retains nothing, for any other index. |
 | `Array_replaceAt` | Replaces element `ix`: retains the new object and releases the old. Returns `false`, changing nothing, if `ix` is not valid. |
@@ -176,7 +176,7 @@ Char Dictionary_Diag(Dictionary dict);
 | --- | --- |
 | `Dictionary_setKey` (`Dict_set`) | Sets `key` to `obj`, copying the key and **retaining** the object. An existing key is replaced and its old value released. A `NULL` object removes the key. |
 | `Dictionary_takeKey` (`Dict_take`) | As `Dict_set` but **takes** your reference. A `CDictionary` only stores the pointer, so the object stays yours to release. |
-| `Dictionary_subKey` (`Dict_sub`) | The value for `key`, or `NULL`. |
+| `Dictionary_subKey` (`Dict_sub`) | The value for `key`, or `NULL`. A `NULL` key gives `NULL`. |
 | `Dictionary_removeKey` | Removes `key` and releases its value. Returns `true` if it was present. |
 | `Dictionary_removeObject` | Removes every key whose value is `obj` (same address). Returns how many. |
 | `Dictionary_get_count` (`Dictionary_count`) | Number of keys. `0` for `NULL`. |
@@ -192,7 +192,7 @@ for(Keyword k=Dictionary_scan(dict);k;k=Dictionary_next(k))
 	printf("%s=%p\n",k->word,k->item);
 ```
 
-**Hashing.** A dictionary starts as a linked list. When it reaches 32 keys it builds a hash index automatically, using FNV-1a with a final mixing step. You can control this:
+**Hashing.** A dictionary starts as a linked list. When it reaches 32 keys it builds a hash index automatically, using a hash based on FNV-1a with a seed that is different in each run. You can control this:
 
 | Function | Behavior |
 | --- | --- |
@@ -200,7 +200,7 @@ for(Keyword k=Dictionary_scan(dict);k;k=Dictionary_next(k))
 | `Dictionary_hash_default(dict)` | Turns hashing on with the built-in hash now. |
 | `Dictionary_hash(dict,hasher)` | Turns hashing on with your own `uint32_t (*)(const char *)`. A `NULL` hasher drops the index and returns to the plain list; combine it with `Dictionary_autoDisable` to keep it off. |
 
-The built-in hash used by `Dictionary_hash_default` and by automatic hashing (FNV-1a with a final mix) has no per-process seed, so it is the same in every run. Someone who controls the keys, for example field names or words read from untrusted input, can choose keys that collide, and every insert and lookup then walks one long chain: building a dictionary of n such keys takes time proportional to n². In testing, 10,000 chosen keys were about 180 times slower than 10,000 ordinary ones. For dictionaries keyed by untrusted input, pass a seeded hash function of your own to `Dictionary_hash()`, for example one that mixes a random value chosen at program start into the hash. Call it once after creating the dictionary; automatic hashing at 32 keys keeps a hasher that is already set.
+The built-in hash used by `Dictionary_hash_default` and by automatic hashing has a multiplier picked by a seed that is chosen once per run, before `main`. The seed comes from the time, the processor clock and two memory addresses. This makes a file of keys prepared to collide harmless in ordinary cases, but it is not cryptographic protection. Someone who can probe a running program many times might work the seed out, and some specially made keys of 512 or more characters collide under every seed. The time grows with the square of the number of keys: in testing, 16,384 such keys, a 118 MB file, took 6.4 seconds to load. Where that matters, pass your own keyed hash function to `Dictionary_hash()`. Call it once after creating the dictionary; automatic hashing at 32 keys keeps a hasher that is already set.
 
 A custom hasher must return `uint32_t` and must give equal strings equal values. Keys that hash alike are handled correctly, only slower.
 
@@ -283,7 +283,18 @@ A signature is identified by the address of its `sig_name` key, so define it in 
 | `self$` | Inside a class, `self` located to this class's part of a subclass object. |
 | `sizeat(type)` | `sizeof` of the object a pointer type refers to. |
 
-Shorthand available only if you define `CODA_C_RAW` before including the header: `$(name,args)`, `_` (for `self->`), `_$(name,args)` (call `Class_name(self,args)`), and `ei` (for `else if`).
+### `CODA_C_RAW`
+
+Define `CODA_C_RAW` before including the header to change what it provides. Its value is made of bits, the same as for `coda-p.h`:
+
+| Value | Effect |
+| --- | --- |
+| not defined, or 0 | No short macros. `sprintf` is marked as deprecated |
+| 1 | Adds the short macros `$(name,args)`, `_` (for `self->`), `_$(name,args)` (call `Class_name(self,args)`) and `ei` (for `else if`) |
+| 2 | Turns the `sprintf` warning off |
+| 3 | Both 1 and 2 |
+
+The warning is given on macOS, Linux and Windows, because `sprintf` cannot check the size of its buffer. Use `snprintf(buf,sizeof(buf),...)` instead, or `Char_F()` for a new string object.
 
 For the hooks (`dtor`, `itor`, `etor`, `ekeep`, `kize`, `bits`) see [OBJECT_MODEL.md](OBJECT_MODEL.md#classes-and-subclasses).
 
@@ -317,7 +328,7 @@ Obj $NORETURN Die_Object(Char $CONSUMED msg,int trace);
 | `cs_blockFill(dest,c,n)` | `memset` |
 | `cs_blockZero(dest,n)` | `memset(dest,0,n)` |
 | `cs_blockCmp(a,b,n)` | `memcmp` |
-| `alocS(size)` | Zeroed stack memory (`alloca`). Freed when the function returns. |
+| `alocS(size)` | Zeroed stack memory (`alloca`). Freed when the function returns. Use at your own risk, `allocC` with `cleanC` is safer (see [LIMITS.md](LIMITS.md#stack-memory-with-alocs)). |
 
 ```c
 void Global_objectAddress(pointer address);

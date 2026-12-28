@@ -403,7 +403,7 @@ The pattern, in order:
 | `kize` | makes `newOC(class,n)` reserve `n` extra bytes instead of making an array of objects |
 | `bits` | marks special classes (see [OBJECT_MODEL.md](OBJECT_MODEL.md#class-bits)) |
 
-Define `CODA_C_RAW` before including the header to get the short macros `$`, `_`, `_$` and `ei`. Inside a class, `$(name,args)` declares `Class_name(Class self,args)` and `_` stands for `self->`. So `_ owner` is `self->owner`.
+Define `CODA_C_RAW` as 1 before including the header to get the short macros `$`, `_`, `_$` and `ei`. Inside a class, `$(name,args)` declares `Class_name(Class self,args)` and `_` stands for `self->`. So `_ owner` is `self->owner`.
 
 The full program:
 
@@ -525,7 +525,7 @@ A signature is identified by its key constant, so define it once and declare it 
 
 ### Short macros are off by default
 
-The short macros (`$`, `_`, `_$` and `ei`) are not defined unless you define `CODA_C_RAW` before including the header, so they cannot clash with your own code. Everything else works without them.
+The short macros (`$`, `_`, `_$` and `ei`) are not defined unless you define `CODA_C_RAW` as 1 before including the header, so they cannot clash with your own code. Everything else works without them.
 
 ```c
 #include <coda-c.h>                           // no CODA_C_RAW: the short $ _ and ei macros are not defined

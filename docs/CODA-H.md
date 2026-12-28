@@ -33,6 +33,24 @@ Create file 'coda.h' or use option -f or -n to generate headers
 | `-v` | Report more while working. |
 | `-q` | Report less. |
 | `-l` | Check header lines (`*.h`, `*.H`) for over-long lines and white space at line ends. |
+| `-info` | Print information about the program as JSON, and do nothing else. |
+
+`coda-h -info` needs no `coda.h` and writes no files. It prints:
+
+```json
+{
+  "Build" : "Dec 28 2026",
+  "Copyright" : "Copyright (c) 2026 Stephen M. Jones, Affero GPL 3.",
+  "Description" : "Coda-C Header Generator",
+  "Executable" : "coda-h",
+  "Identifier" : "com.coda-c.coda-h",
+  "ProductName" : "Coda-C Toolbox",
+  "Version" : "4.5",
+  "Website" : "www.coda-c.com"
+  }
+```
+
+All values are strings. `Version` is the version of `coda-h`, and `Build` is the date it was compiled.
 
 ## Files it writes
 
