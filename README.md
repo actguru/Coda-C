@@ -17,6 +17,16 @@ int main() {
 	}
 ```
 
+## 🟡 What makes it different
+
+I don't know of another C library that puts these together:
+
+* Objects that are also plain C data, so a `Char` works with `printf` and `strlen`
+* A new method is declared on its own. Any class can add it, and only the classes that have it mention it
+* Ownership you can read in the names, such as `Array_take` and `Array_add`
+* Cleanup at the end of a scope with `cleanO`
+* Short classes in ordinary gcc or clang, with no preprocessor of its own
+
 ## 🔵 Features:
 
 * Retain counted objects
